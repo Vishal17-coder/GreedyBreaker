@@ -1,4 +1,4 @@
-package com.greedybreaker; // <-- same package as above
+package com.greedybreaker.chat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;

@@ -1,4 +1,4 @@
-package com.greedybreaker; // <-- change to match your project
+package com.greedybreaker.chat;
 
 import java.util.List;
 import org.springframework.web.bind.annotation.*;
