@@ -445,3 +445,70 @@ Creates and executes a new reproduction experiment based on the original experim
   "total_pages": 1
 }
 ```
+
+---
+
+### 3.11 Get Deterministic Stored-Result Explanation
+`GET /api/v1/experiments/{id}/explanation`
+
+Always enabled (works without AI enabled or API key). Returns a template explanation derived exclusively from stored configuration, execution metrics, counterexample witness, and forensic trace.
+
+#### Response (`200 OK`)
+```json
+{
+  "experiment_id": "exp-a1b2c3d4",
+  "problem_type": "coin_change",
+  "status": "COMPLETED",
+  "explanation": "Greedy heuristic 'largest_denomination_first' failed on coin_change instance {\"denominations\":[1,3,4],\"target\":6}...",
+  "sections": [
+    "Configuration: problem=coin_change (MINIMIZE)..."
+  ],
+  "source": "TEMPLATE",
+  "disclaimer": "Deterministic explanation from stored forensics data, not a mathematical proof"
+}
+```
+
+---
+
+## 4. Optional AI Explanation Endpoints
+
+### 4.1 Get Chat Availability Status
+`GET /api/v1/chat/status`
+
+#### Response (`200 OK`)
+```json
+{
+  "enabled": false,
+  "providerConfigured": false
+}
+```
+
+---
+
+### 4.2 Ask AI to Elaborate on Stored Experiment
+`POST /api/v1/chat`
+
+Disabled by default (`503 Service Unavailable` when `greedybreaker.chat.enabled=false`). Server loads all experiment context strictly from `experimentId` (never accepts client `context` or `systemPrompt`), limits requests to `10` messages (`role: "user"` only, `<= 1000` chars each), enforces `10` requests/minute per client IP (`429 Too Many Requests`), and automatically falls back to `TemplateProvider` if the LLM fails or times out.
+
+#### Request Body
+```json
+{
+  "experimentId": "exp-a1b2c3d4",
+  "messages": [
+    {
+      "role": "user",
+      "text": "Why did greedy choose coin 4 first?"
+    }
+  ]
+}
+```
+
+#### Response (`200 OK`)
+```json
+{
+  "experimentId": "exp-a1b2c3d4",
+  "reply": "...",
+  "source": "LLM",
+  "disclaimer": "AI-generated explanation, not a proof"
+}
+```

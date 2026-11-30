@@ -162,18 +162,36 @@ npm run dev
 ## 10. Current Verified Test Counts (Linux Container Baseline)
 
 - **C++20 Engine (`ctest`):** 53 / 53 tests passing (5,000-instance randomized brute-force cross-checks for every family, coverage paths, SHA-256 NIST vectors, minimizer, and minimal-witness forensics).
-- **Spring Boot Backend (`./mvnw test`):** 25 / 25 unit & E2E integration tests passing (live engine subprocess execution, SHA-256 verification & `/reproduce`, legacy `RANDOMIZED_SAMPLE` DB/JSON compatibility, portable engine path resolution).
-- **React Frontend (`vitest --run`, `oxlint`, `tsc`, `vite build`):** 8 / 8 component/route tests passing, 0 lint warnings/errors, clean production bundle.
+- **Spring Boot Backend (`./mvnw test`):** 36 / 36 unit & E2E integration tests passing (live engine subprocess execution, SHA-256 verification & `/reproduce`, legacy `RANDOMIZED_SAMPLE` DB/JSON compatibility, portable engine path resolution, deterministic explainer, prompt-safety isolation, rate limiter, and offline `MockProvider` E2E).
+- **React Frontend (`vitest --run`, `oxlint`, `tsc`, `vite build`):** 11 / 11 component/route tests passing, 0 lint warnings/errors, clean production bundle.
 
 ---
 
-## 11. Limitations & Known Deviations
+## 11. AI Explanations (Optional)
+
+- **Off by Default (`greedybreaker.chat.enabled=false`):** The entire platform, C++ engine, backend, and frontend build and run cleanly with zero AI keys and zero external network access. Every experiment page still shows an always-on **Deterministic explanation** generated directly from stored counterexample and forensic records (`GET /api/v1/experiments/{id}/explanation`).
+- **What Leaves Your Machine When Enabled:** Only when `GREEDYBREAKER_CHAT_ENABLED=true` and `GEMINI_API_KEY` is provided in the backend environment does `"Ask AI to elaborate"` send data over HTTPS to Google's Gemini API (`generativelanguage.googleapis.com`). Prompts contain strictly:
+  1. A fixed server-side instruction forbidding verdicts, invented instances, or proof claims.
+  2. A bounded `<<<STORED_ENGINE_DATA>>>` block containing only structured stored engine metrics (`problem_type`, `strategy_id`, `oracle_id`, `search_space`, evaluation counts, `minimal_instance`, greedy vs optimal values/picks, forensic divergence step). Free-text experiment `name`/`description` fields and client-supplied context strings are **never** forwarded.
+  3. Up to 10 validated user questions (max 1,000 characters each; `role: "user"` only; per-IP rate limit of 10 requests/minute).
+- **How to Enable:** Set backend environment variables before launching Spring Boot:
+  ```bash
+  export GREEDYBREAKER_CHAT_ENABLED=true
+  export GEMINI_API_KEY="your-key-here"
+  export GEMINI_MODEL="gemini-2.5-flash" # see backend/.env.example
+  ```
+  If the upstream provider fails, times out, or lacks a key, `ChatService` automatically falls back to the offline deterministic `TemplateProvider`. LLM replies are visibly badged **`AI-generated explanation, not a proof`**, and template replies are badged **`Deterministic explanation`**.
+- **Attribution:** Original Gemini chatbot integration (`ChatController`, `ChatService`, initial chat widget) contributed by [`advait2811`](https://github.com/advait2811) (PR #1 / `origin/feature/chatbot`), hardened into the `integrate/chatbot` integration.
+
+---
+
+## 12. Limitations & Known Deviations
 
 See [`docs/DEVIATIONS.md`](docs/DEVIATIONS.md) for a full log of algorithmic bounds, scope boundaries (including bounded empirical search, Huffman $N \le 14$ subset DP ceiling, and element-deletion minimization), and platform notes.
 
 ---
 
-## 12. Project Structure
+## 13. Project Structure
 
 ```text
 GreedyBreaker/
@@ -183,12 +201,12 @@ GreedyBreaker/
 │   └── tests/                    # GoogleTest suite (53 tests)
 ├── backend/                      # Spring Boot 3.3.4 Backend
 │   ├── mvnw, mvnw.cmd            # Portable Apache Maven Wrapper
-│   ├── src/main/java/            # Controllers, Services, Entities, Repositories, DTOs
-│   └── src/test/java/            # Unit & E2E Integration tests (25 tests)
+│   ├── src/main/java/            # Controllers, Services, Chat/Explainers, Entities, Repositories, DTOs
+│   └── src/test/java/            # Unit & E2E Integration tests (36 tests)
 ├── frontend/                     # React 19 + TypeScript + Vite Workbench
 │   ├── src/pages/                # Home, Experiments, NewExperiment, Detail, Problems, ProblemDetail, Docs
-│   ├── src/components/           # Navigation, StatusBadge, MetricCard, Shared
-│   └── src/test/                 # Vitest + React Testing Library suite (8 tests)
+│   ├── src/components/           # Navigation, StatusBadge, MetricCard, ExplanationPanel, Shared
+│   └── src/test/                 # Vitest + React Testing Library suite (11 tests)
 ├── scripts/                      # Cross-platform Linux Docker build/test runners
 └── docs/                         # Specifications, deviations, and phase verification reports
 ```
