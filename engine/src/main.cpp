@@ -75,12 +75,11 @@ int main(int argc, char* argv[]) {
             );
             final_output["minimization_result"] = min_res;
 
-            auto forensic_rep = forensics::ForensicAnalyzer::analyze(
+            auto forensic_rep = forensics::ForensicAnalyzer::analyze_instance(
                 config.problem_type,
                 min_res.minimal_instance,
-                search_res.best_greedy,
-                search_res.best_oracle,
-                search_res.best_verification,
+                config.strategy_id,
+                config.oracle_id,
                 min_res.minimality_status
             );
             final_output["forensic_report"] = forensic_rep;

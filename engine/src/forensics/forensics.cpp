@@ -1,4 +1,9 @@
 #include "greedybreaker/forensics/forensics.hpp"
+#include "greedybreaker/problems/activity_selection.hpp"
+#include "greedybreaker/problems/coin_change.hpp"
+#include "greedybreaker/problems/fractional_knapsack.hpp"
+#include "greedybreaker/problems/huffman_coding.hpp"
+#include "greedybreaker/problems/knapsack_01.hpp"
 #include "greedybreaker/serialization/json_adapters.hpp"
 #include <algorithm>
 #include <map>
@@ -61,12 +66,14 @@ ForensicReport ForensicAnalyzer::analyze(
     const core::GreedyResult& greedy,
     const core::OracleResult& oracle,
     const core::VerificationResult& verification,
-    const std::string& minimality_status)
+    const std::string& minimality_status,
+    const std::string& greedy_strategy)
 {
     ForensicReport rep;
     rep.problem_type = problem_type;
     rep.instance_data = instance_json;
     rep.instance_summary = instance_json.dump();
+    rep.greedy_strategy = greedy_strategy;
     rep.greedy_solution = greedy.solution_description;
     rep.greedy_objective = greedy.objective_value;
     rep.optimal_method = oracle.oracle_method;
@@ -166,6 +173,30 @@ ForensicReport ForensicAnalyzer::analyze(
                 }
             }
         }
+    } else if (problem_type == "fractional_knapsack") {
+        std::set<int64_t> opt_set(oracle.items_selected.begin(), oracle.items_selected.end());
+        for (size_t i = 0; i < greedy.trace.size(); ++i) {
+            const auto& step = greedy.trace.step_at(i);
+            if (!step.candidates_considered.empty()) {
+                const std::string& id_str = step.candidates_considered[0].identifier;
+                auto pos = id_str.find("Item ");
+                if (pos != std::string::npos) {
+                    try {
+                        int64_t itm_id = std::stoll(id_str.substr(pos + 5));
+                        if (opt_set.find(itm_id) == opt_set.end() ||
+                            (i == 0 && !oracle.items_selected.empty() && itm_id != oracle.items_selected.front())) {
+                            rep.divergence_step_index = static_cast<int64_t>(i);
+                            rep.critical_greedy_action = step.action_description;
+                            rep.optimal_alternative_action = "Prioritize higher value-density items per LP threshold optimality.";
+                            rep.causal_consequence = "Allocating capacity to Item " + std::to_string(itm_id) +
+                                " consumed budget at lower marginal value density.";
+                            rep.evidence_confidence = "HIGH_CONFIDENCE_EVIDENCE";
+                            return rep;
+                        }
+                    } catch (...) {}
+                }
+            }
+        }
     }
 
     // Default if specific discrete step cannot be definitively isolated
@@ -176,6 +207,59 @@ ForensicReport ForensicAnalyzer::analyze(
     rep.evidence_confidence = "HIGH_CONFIDENCE_EVIDENCE";
 
     return rep;
+}
+
+ForensicReport ForensicAnalyzer::analyze_instance(
+    const std::string& problem_type,
+    const nlohmann::json& instance_json,
+    const std::string& strategy_id,
+    const std::string& oracle_id,
+    const std::string& minimality_status)
+{
+    core::GreedyResult greedy;
+    core::OracleResult oracle;
+    core::VerificationResult ver;
+    std::string resolved_strategy = strategy_id;
+
+    if (problem_type == "coin_change") {
+        auto inst = instance_json.get<problems::CoinChangeInstance>();
+        if (resolved_strategy.empty() || resolved_strategy == "default") resolved_strategy = "largest_denomination_first";
+        greedy = problems::CoinChangeProblem::solve_greedy(inst, resolved_strategy);
+        oracle = (oracle_id == "bfs_exact")
+            ? problems::CoinChangeProblem::solve_exact_bfs(inst)
+            : problems::CoinChangeProblem::solve_exact_dp(inst);
+        ver = core::verify(problems::CoinChangeProblem::objective(), greedy, oracle);
+    } else if (problem_type == "knapsack_01") {
+        auto inst = instance_json.get<problems::Knapsack01Instance>();
+        if (resolved_strategy.empty() || resolved_strategy == "default") resolved_strategy = "value_density_descending";
+        greedy = problems::Knapsack01Problem::solve_greedy(inst, resolved_strategy);
+        oracle = (oracle_id == "exhaustive_exact")
+            ? problems::Knapsack01Problem::solve_exact_exhaustive(inst)
+            : problems::Knapsack01Problem::solve_exact_dp(inst);
+        ver = core::verify(problems::Knapsack01Problem::objective(), greedy, oracle);
+    } else if (problem_type == "fractional_knapsack") {
+        auto inst = instance_json.get<problems::FractionalKnapsackInstance>();
+        if (resolved_strategy.empty() || resolved_strategy == "default") resolved_strategy = "value_density_descending";
+        greedy = problems::FractionalKnapsackProblem::solve_greedy(inst, resolved_strategy);
+        oracle = problems::FractionalKnapsackProblem::solve_exact_lp(inst);
+        ver = core::verify(problems::FractionalKnapsackProblem::objective(), greedy, oracle);
+    } else if (problem_type == "activity_selection") {
+        auto inst = instance_json.get<problems::ActivitySelectionInstance>();
+        if (resolved_strategy.empty() || resolved_strategy == "default") resolved_strategy = "earliest_finish_time";
+        greedy = problems::ActivitySelectionProblem::solve_greedy(inst, resolved_strategy);
+        oracle = (oracle_id == "exhaustive_exact")
+            ? problems::ActivitySelectionProblem::solve_exact_exhaustive(inst)
+            : problems::ActivitySelectionProblem::solve_exact_dp(inst);
+        ver = core::verify(problems::ActivitySelectionProblem::objective(), greedy, oracle);
+    } else if (problem_type == "huffman_coding") {
+        auto inst = instance_json.get<problems::HuffmanCodingInstance>();
+        if (resolved_strategy.empty() || resolved_strategy == "default") resolved_strategy = "standard_huffman";
+        greedy = problems::HuffmanCodingProblem::solve_greedy(inst, resolved_strategy);
+        oracle = problems::HuffmanCodingProblem::solve_exact_subset_dp(inst);
+        ver = core::verify(problems::HuffmanCodingProblem::objective(), greedy, oracle);
+    }
+
+    return analyze(problem_type, instance_json, greedy, oracle, ver, minimality_status, resolved_strategy);
 }
 
 } // namespace greedybreaker::forensics

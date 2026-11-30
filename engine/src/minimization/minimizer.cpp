@@ -301,6 +301,81 @@ MinimizationResult CounterexampleMinimizer::minimize_huffman(
     return res;
 }
 
+MinimizationResult CounterexampleMinimizer::minimize_fractional_knapsack(
+    const problems::FractionalKnapsackInstance& original,
+    const std::string& strategy)
+{
+    MinimizationResult res;
+    res.original_instance = original;
+    res.original_size_metric = static_cast<double>(original.items.size() * 1000 + static_cast<size_t>(std::round(original.capacity)));
+
+    auto curr = original;
+    auto greedy = problems::FractionalKnapsackProblem::solve_greedy(curr, strategy);
+    auto oracle = problems::FractionalKnapsackProblem::solve_exact_lp(curr);
+    auto ver = core::verify(problems::FractionalKnapsackProblem::objective(), greedy, oracle);
+
+    if (!ver.is_counterexample) {
+        res.minimal_instance = original;
+        res.minimal_size_metric = res.original_size_metric;
+        res.final_verification = ver;
+        return res;
+    }
+
+    bool improved = true;
+    while (improved) {
+        improved = false;
+
+        // Pass 1: Try dropping items
+        if (curr.items.size() > 2) {
+            for (size_t i = 0; i < curr.items.size(); ++i) {
+                auto cand = curr;
+                cand.items.erase(cand.items.begin() + static_cast<ptrdiff_t>(i));
+                if (problems::FractionalKnapsackProblem::is_valid_instance(cand)) {
+                    auto g = problems::FractionalKnapsackProblem::solve_greedy(cand, strategy);
+                    auto o = problems::FractionalKnapsackProblem::solve_exact_lp(cand);
+                    auto v = core::verify(problems::FractionalKnapsackProblem::objective(), g, o);
+                    if (v.is_counterexample) {
+                        curr = cand;
+                        ++res.reduction_steps;
+                        improved = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (improved) continue;
+
+        // Pass 2: Try reducing capacity down to >= 2
+        int64_t cap_int = static_cast<int64_t>(std::floor(curr.capacity));
+        if (static_cast<double>(cap_int) == curr.capacity && cap_int > 2) {
+            for (int64_t c = cap_int - 1; c >= 2; --c) {
+                auto cand = curr;
+                cand.capacity = static_cast<double>(c);
+                auto g = problems::FractionalKnapsackProblem::solve_greedy(cand, strategy);
+                auto o = problems::FractionalKnapsackProblem::solve_exact_lp(cand);
+                auto v = core::verify(problems::FractionalKnapsackProblem::objective(), g, o);
+                if (v.is_counterexample) {
+                    curr = cand;
+                    ++res.reduction_steps;
+                    improved = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    res.minimal_instance = curr;
+    res.minimal_size_metric = static_cast<double>(curr.items.size() * 1000 + static_cast<size_t>(std::round(curr.capacity)));
+    if (res.original_size_metric > 0.0) {
+        res.reduction_percent = ((res.original_size_metric - res.minimal_size_metric) / res.original_size_metric) * 100.0;
+    }
+    auto final_g = problems::FractionalKnapsackProblem::solve_greedy(curr, strategy);
+    auto final_o = problems::FractionalKnapsackProblem::solve_exact_lp(curr);
+    res.final_verification = core::verify(problems::FractionalKnapsackProblem::objective(), final_g, final_o);
+
+    return res;
+}
+
 MinimizationResult CounterexampleMinimizer::minimize(
     const std::string& problem_type,
     const nlohmann::json& instance_json,
@@ -322,11 +397,16 @@ MinimizationResult CounterexampleMinimizer::minimize(
         auto inst = instance_json.get<problems::HuffmanCodingInstance>();
         std::string strat = (strategy == "default") ? "shannon_fano" : strategy;
         return minimize_huffman(inst, strat);
+    } else if (problem_type == "fractional_knapsack") {
+        auto inst = instance_json.get<problems::FractionalKnapsackInstance>();
+        std::string strat = (strategy == "default") ? "value_density_descending" : strategy;
+        return minimize_fractional_knapsack(inst, strat);
     }
 
     MinimizationResult res;
     res.original_instance = instance_json;
     res.minimal_instance = instance_json;
+    res.minimality_status = "UNSUPPORTED: minimization is not supported for problem_type '" + problem_type + "'";
     return res;
 }
 

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include "greedybreaker/minimization/minimizer.hpp"
 #include "greedybreaker/problems/coin_change.hpp"
+#include "greedybreaker/problems/fractional_knapsack.hpp"
 #include "greedybreaker/problems/knapsack_01.hpp"
 
 using namespace greedybreaker::minimization;
@@ -53,4 +54,26 @@ TEST(MinimizationTest, Knapsack01ReducesNonEssentialItems) {
 
     auto final_inst = min_res.minimal_instance.get<Knapsack01Instance>();
     EXPECT_LT(final_inst.items.size(), inst.items.size());
+}
+
+TEST(MinimizationTest, FractionalKnapsackReducesNonEssentialItems) {
+    FractionalKnapsackInstance inst;
+    inst.capacity = 10;
+    inst.items = {
+        {1, 1.0, 1.0},    // min weight picks this first (w=1, v=1), leaving cap 9 for item 2
+        {2, 100.0, 10.0}, // high density (optimal takes 100% of item 2 -> v=100)
+        {3, 1.0, 50.0}    // irrelevant low-density large item
+    };
+
+    auto min_res = CounterexampleMinimizer::minimize(
+        "fractional_knapsack", nlohmann::json(inst), "min_weight_first");
+    EXPECT_GT(min_res.reduction_steps, 0);
+    EXPECT_TRUE(min_res.final_verification.is_counterexample);
+    auto final_inst = min_res.minimal_instance.get<FractionalKnapsackInstance>();
+    EXPECT_EQ(final_inst.items.size(), 2);
+}
+
+TEST(MinimizationTest, UnsupportedProblemReturnsExplicitUnsupportedStatus) {
+    auto res = CounterexampleMinimizer::minimize("unknown_problem", nlohmann::json::object());
+    EXPECT_NE(res.minimality_status.find("UNSUPPORTED"), std::string::npos);
 }

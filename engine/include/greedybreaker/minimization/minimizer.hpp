@@ -4,6 +4,7 @@
 #include "greedybreaker/problems/coin_change.hpp"
 #include "greedybreaker/problems/knapsack_01.hpp"
 #include "greedybreaker/problems/activity_selection.hpp"
+#include "greedybreaker/problems/fractional_knapsack.hpp"
 #include "greedybreaker/problems/huffman_coding.hpp"
 #include <cstdint>
 #include <nlohmann/json.hpp>
@@ -50,6 +51,11 @@ public:
     [[nodiscard]] static MinimizationResult minimize_huffman(
         const problems::HuffmanCodingInstance& original,
         const std::string& strategy = "shannon_fano"
+    );
+
+    [[nodiscard]] static MinimizationResult minimize_fractional_knapsack(
+        const problems::FractionalKnapsackInstance& original,
+        const std::string& strategy = "min_weight_first"
     );
 
     // Generic JSON dispatch
