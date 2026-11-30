@@ -24,7 +24,8 @@ bool is_valid_strategy_id(const std::string& problem_type, const std::string& si
         return sid == "largest_denomination_first";
     }
     if (problem_type == "knapsack_01") {
-        return sid == "value_density_descending" || sid == "max_value_first" || sid == "min_weight_first";
+        return sid == "value_density_descending" || sid == "density_or_best_item" ||
+               sid == "max_value_first" || sid == "min_weight_first";
     }
     if (problem_type == "fractional_knapsack") {
         return sid == "value_density_descending" || sid == "max_value_first" || sid == "min_weight_first";

@@ -24,8 +24,12 @@ import type {
   ChatResponse,
   AtmAuditRequest,
   AtmAuditResponse,
+  ComplexityLabRequest,
+  ComplexityLabResponse,
   CurrencyAuditResponse,
   CurrencyRepairResponse,
+  RatioHuntRequest,
+  RatioHuntResponse,
   ExplanationResponse,
   CoinCertifyResponse,
   MatroidCertifyRequest,
@@ -173,6 +177,16 @@ export const cashMachineApi = {
   /** POST /api/v1/atm/audit */
   auditAtm: (req: AtmAuditRequest): Promise<AtmAuditResponse> =>
     post('/atm/audit', req),
+};
+
+export const labsApi = {
+  /** POST /api/v1/labs/ratio-hunt */
+  ratioHunt: (req: RatioHuntRequest): Promise<RatioHuntResponse> =>
+    post('/labs/ratio-hunt', req),
+
+  /** POST /api/v1/labs/complexity */
+  complexityLab: (req: ComplexityLabRequest): Promise<ComplexityLabResponse> =>
+    post('/labs/complexity', req),
 };
 
 // --- Error helpers --------------------------------------------------------

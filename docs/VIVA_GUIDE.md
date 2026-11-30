@@ -64,3 +64,7 @@
 - **World Currency Audit (`GET /api/v1/currencies/audit`):** Shows modern `USD`, `EUR`, `INR`, `GBP`, `JPY` proven `CANONICAL` via Kozen-Zaks `< c_{n-1}+c_n`, alongside historical `GBP_PRE_1971` (`{1,3,6,12,24,30,60}` failing at `48`: `30+12+6` vs `24+24`) and synthetic `{1,3,4}` failing at `6`. Every row explicitly surfaces `source` and `needs_verification: true`.
 - **Repair Engine (`POST /api/v1/currencies/repair`):** Clicking **Repair System** on `{1,3,4}` synthesizes minimal addition `+2` to produce `{1,2,3,4}` (`CANONICAL`).
 - **ATM Cassette Failure (`POST /api/v1/atm/audit`):** Click `Preset: 500×1, 200×3, 100×0 @ 600` to demonstrate `GREEDY_FAILS_OPTIMAL_EXISTS` (greedy takes `500`, gets stuck on `100`; exact binary-split DP dispenses `3×200`) with step replay and seeded Monte Carlo depletion plot.
+
+## Tier 5 Demo Cue — Ratio Hunter & Complexity Lab (`/labs`)
+- **Knapsack 1/2-Approx Contrast:** Click **Compare Density vs 1/2-Approx (Knapsack)** to show `value_density_descending` collapsing with large worst ratio (`OPT / Greedy`) while `density_or_best_item` never breaches the `2.0x` dashed ceiling line on the trajectory SVG.
+- **Empirical Scaling (`POST /api/v1/labs/complexity`):** Run the benchmark on `knapsack_01` (`N = 8..256`, `W = 12N`) or `fractional_knapsack` (`O(N log N)` greedy vs `O(N)` weighted-median LP) to inspect median/IQR doubling exponents alongside explicit noisy-slope caveats.

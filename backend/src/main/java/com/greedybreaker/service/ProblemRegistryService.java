@@ -41,6 +41,7 @@ public class ProblemRegistryService {
                 "MAXIMIZE",
                 List.of(
                         new ProblemMetadataDTO.StrategyInfo("value_density_descending", "Value Density Descending (v_i / w_i)", true),
+                        new ProblemMetadataDTO.StrategyInfo("density_or_best_item", "Density Descending or Best Single Item (1/2-Approx)", false),
                         new ProblemMetadataDTO.StrategyInfo("max_value_first", "Max Value First", false),
                         new ProblemMetadataDTO.StrategyInfo("min_weight_first", "Min Weight First", false)
                 ),

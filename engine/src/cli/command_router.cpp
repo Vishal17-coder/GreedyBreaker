@@ -1,5 +1,6 @@
 #include "greedybreaker/cli/command_router.hpp"
 #include "greedybreaker/certifiers/certifiers.hpp"
+#include "greedybreaker/labs/labs.hpp"
 #include "greedybreaker/core/error.hpp"
 #include "greedybreaker/forensics/forensics.hpp"
 #include "greedybreaker/minimization/minimizer.hpp"
@@ -246,6 +247,45 @@ CommandResponse dispatch_command(const nlohmann::json& req_json) {
             return make_config_error("atm_audit", res.error_message);
         }
         return {0, certifiers::to_json_result(res)};
+    }
+
+    if (command == "ratio_hunt") {
+        labs::RatioHuntRequest rreq;
+        rreq.problem_type = req_json.value("problem_type", std::string{"knapsack_01"});
+        rreq.strategy_id = req_json.value("strategy_id", std::string{"default"});
+        rreq.n = req_json.value("n", 5);
+        rreq.scale_bound = req_json.value("scale_bound", int64_t{100});
+        rreq.restarts = req_json.value("restarts", 8);
+        rreq.steps_per_restart = req_json.value("steps_per_restart", 80);
+        rreq.seed = req_json.value("seed", uint64_t{42});
+
+        auto res = labs::run_ratio_hunt(rreq);
+        if (!res.valid) {
+            return make_config_error("ratio_hunt", res.error_message);
+        }
+        return {0, labs::to_json_result(res)};
+    }
+
+    if (command == "complexity_lab") {
+        labs::ComplexityLabRequest creq;
+        creq.problem_type = req_json.value("problem_type", std::string{"knapsack_01"});
+        creq.strategy_id = req_json.value("strategy_id", std::string{"default"});
+        creq.repeats = req_json.value("repeats", 7);
+        creq.seed = req_json.value("seed", uint64_t{42});
+        if (req_json.contains("sizes") && !req_json["sizes"].is_null()) {
+            std::vector<int64_t> sz64;
+            if (auto err = parse_int64_array(req_json, "sizes", "complexity_lab", sz64)) {
+                return *err;
+            }
+            for (int64_t v : sz64) {
+                creq.sizes.push_back(static_cast<int>(v));
+            }
+        }
+        auto res = labs::run_complexity_lab(creq);
+        if (!res.valid) {
+            return make_config_error("complexity_lab", res.error_message);
+        }
+        return {0, labs::to_json_result(res)};
     }
 
     return {

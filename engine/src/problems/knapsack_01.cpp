@@ -137,6 +137,14 @@ core::GreedyResult Knapsack01Problem::solve_greedy(
             if (a.weight != b.weight) return a.weight < b.weight;
             return a.id < b.id;
         });
+    } else if (strategy == "density_or_best_item") {
+        rule_name = "Value density descending or best single item (1/2-approx)";
+        std::sort(sorted_items.begin(), sorted_items.end(), [](const KnapsackItem& a, const KnapsackItem& b) {
+            double da = a.density();
+            double db = b.density();
+            if (std::abs(da - db) > 1e-9) return da > db;
+            return a.id < b.id;
+        });
     } else {
         // Default: value density descending
         std::sort(sorted_items.begin(), sorted_items.end(), [](const KnapsackItem& a, const KnapsackItem& b) {
@@ -178,6 +186,34 @@ core::GreedyResult Knapsack01Problem::solve_greedy(
         step.state_after = "Remaining capacity: " + std::to_string(rem_capacity);
         step.cumulative_objective = total_val;
         result.trace.add_step(step);
+    }
+
+    if (strategy == "density_or_best_item") {
+        const KnapsackItem* best_single = nullptr;
+        for (const auto& itm : inst.items) {
+            if (itm.weight <= inst.capacity) {
+                if (!best_single || itm.value > best_single->value + 1e-12 ||
+                    (std::abs(itm.value - best_single->value) <= 1e-12 && itm.id < best_single->id)) {
+                    best_single = &itm;
+                }
+            }
+        }
+        if (best_single && best_single->value > total_val + 1e-12) {
+            core::DecisionStep override_step;
+            override_step.step_index = result.trace.steps().size();
+            override_step.state_before = "Density greedy total value: " + std::to_string(total_val);
+            override_step.heuristic_rule = rule_name;
+            override_step.action_description =
+                "Single-item 1/2-approx override: selected Item " + std::to_string(best_single->id) +
+                " (v=" + std::to_string(best_single->value) + ", w=" + std::to_string(best_single->weight) + ")";
+            override_step.state_after = "Total value improved to " + std::to_string(best_single->value);
+            override_step.cumulative_objective = best_single->value;
+            result.trace.add_step(override_step);
+
+            total_val = best_single->value;
+            selected_ids = {best_single->id};
+            rem_capacity = inst.capacity - best_single->weight;
+        }
     }
 
     const auto end_time = std::chrono::steady_clock::now();

@@ -35,7 +35,7 @@ Greedy Breaker produces verifiable counterexample witnesses, disclosed coverage 
 | Problem Family | Greedy Strategies | Independent Exact Oracle | Counterexample Discovery |
 | :--- | :--- | :--- | :--- |
 | **Coin Change** | `largest_denomination_first` | `dp_exact` (`$O(KT)$` DP) / `bfs_exact` (BFS) | Canonical non-matroid currency systems (e.g., `[1, 3, 4]`, target `6`) |
-| **0/1 Knapsack** | `value_density_descending`, `max_value_first`, `min_weight_first` | `dp_exact` (`$O(NW)$` / scaled exact DP) / `exhaustive_exact` (`$N \le 20$`) | Capacity stranding under discrete 0/1 constraints |
+| **0/1 Knapsack** | `value_density_descending`, `density_or_best_item` (1/2-Approx), `max_value_first`, `min_weight_first` | `dp_exact` (`$O(NW)$` / scaled exact DP) / `exhaustive_exact` (`$N \le 20$`) | Capacity stranding under discrete 0/1 constraints; 1/2-approx single-item rescue |
 | **Fractional Knapsack** | `value_density_descending` (Optimal), `max_value_first`, `min_weight_first` | `continuous_lp_exact` (Weighted-Median Lagrangian + LP Duality `$O(N)$`) | Breaks `min_weight_first` & `max_value_first`; certifies `value_density_descending` via dual certificate |
 | **Activity Selection** | `earliest_finish_time` (Optimal), `shortest_interval`, `earliest_start_time` | `dp_exact` (`$O(N \log N)$` binary-search DP) / `exhaustive_exact` | Breaks `shortest_interval` & `earliest_start_time`; verifies `earliest_finish_time` |
 | **Huffman Coding** | `standard_huffman` (Optimal), `shannon_fano` | `subset_dp_exact` (`$O(3^N)$` bitmask subset DP, `$N \le 14$`) | Breaks top-down `shannon_fano`; verifies bottom-up `standard_huffman` |
@@ -183,12 +183,13 @@ npm run dev
 | **Research Workbench UI (Light/Dark, Shell, Replay Player & SVG Charts)** | Verified | `frontend/src/index.css`, `ThemeProvider.tsx`, `Navigation.tsx`, `ReplayPlayer.tsx`, `Shared.tsx`, `oxlint` (`0/0`), `vitest` (`15/15`), `vite build` |
 | **Theory Certifiers (Kozen-Zaks Coin Systems & Edmonds-Rado Matroids)** | Verified | `coin_certifier.cpp`, `matroid_certifier.cpp`, `CertifierController.java`, `CertifierPage.tsx`, `test_certifiers.cpp` (`20,000` random systems), `CertifierControllerTest`, `certifier.test.tsx` |
 | **Cash Machine & World Currency Lab (Currencies, Repair, Bounded ATM DP & MC)** | Verified | `data/currencies.json` (`needs_verification: true`), `atm_simulator.cpp`, `CurrencyCatalogService.java`, `AtmAndCurrencyController.java`, `CashMachineLabPage.tsx`, `test_atm_currency.cpp`, `AtmAndCurrencyControllerTest`, `cashMachineLab.test.tsx` |
+| **Ratio Hunter & Empirical Complexity Lab + Knapsack 1/2-Approx** | Verified | `labs.cpp`, `knapsack_01.cpp` (`density_or_best_item`), `LabController.java`, `LabsPage.tsx`, `test_labs.cpp`, `LabControllerTest`, `labs.test.tsx` |
 
 ## 11. Current Verified Test Counts (Linux Container Baseline)
 
-- **C++20 Engine (`ctest`):** 63 / 63 tests passing (5,000-instance randomized brute-force cross-checks for every family, 20,000-system Kozen-Zaks cross-check, Matroid axiom/witness verifier, currency audit/repair & bounded ATM Monte Carlo tests, command router protocol, SHA-256 NIST vectors, minimizer, and minimal-witness forensics).
-- **Spring Boot Backend (`./mvnw test`):** 47 / 47 unit & E2E integration tests passing (live engine subprocess execution, `/api/v1/certify/*`, `/api/v1/currencies/*`, `/api/v1/atm/audit`, health readiness, SHA-256 tamper rejection, `/reproduce`, legacy `RANDOMIZED_SAMPLE` compatibility, deterministic explainer, prompt-safety isolation, and offline `MockProvider` E2E).
-- **React Frontend (`vitest --run`, `oxlint`, `tsc`, `vite build`):** 19 / 19 component/route/replay/certifier/cash-machine tests passing, 0 lint warnings/errors, clean production bundle.
+- **C++20 Engine (`ctest`):** 67 / 67 tests passing (5,000-instance randomized brute-force cross-checks for every family, 20,000-system Kozen-Zaks cross-check, Matroid axiom/witness verifier, currency audit/repair & bounded ATM Monte Carlo tests, 1/2-approx & ratio-hunter/complexity tests, command router protocol, SHA-256 NIST vectors, minimizer, and minimal-witness forensics).
+- **Spring Boot Backend (`./mvnw test`):** 49 / 49 unit & E2E integration tests passing (live engine subprocess execution, `/api/v1/certify/*`, `/api/v1/currencies/*`, `/api/v1/atm/audit`, `/api/v1/labs/*`, health readiness, SHA-256 tamper rejection, `/reproduce`, legacy `RANDOMIZED_SAMPLE` compatibility, deterministic explainer, prompt-safety isolation, and offline `MockProvider` E2E).
+- **React Frontend (`vitest --run`, `oxlint`, `tsc`, `vite build`):** 21 / 21 component/route/replay/certifier/cash-machine/labs tests passing, 0 lint warnings/errors, clean production bundle.
 
 ---
 
@@ -222,17 +223,17 @@ See [`docs/DEVIATIONS.md`](docs/DEVIATIONS.md) for a full log of algorithmic bou
 GreedyBreaker/
 ├── data/                         # Verified-schema reference datasets (currencies.json, needs_verification: true)
 ├── engine/                       # C++20 Algorithmic Engine
-│   ├── include/greedybreaker/    # Headers (core, sha256, problems, search, forensics, minimization, certifiers)
+│   ├── include/greedybreaker/    # Headers (core, sha256, problems, search, forensics, minimization, certifiers, labs)
 │   ├── src/                      # Implementations & CLI entrypoint
-│   └── tests/                    # GoogleTest suite (63 tests)
+│   └── tests/                    # GoogleTest suite (67 tests)
 ├── backend/                      # Spring Boot 3.3.4 Backend
 │   ├── mvnw, mvnw.cmd            # Portable Apache Maven Wrapper
 │   ├── src/main/java/            # Controllers, Services, Chat/Explainers, Entities, Repositories, DTOs
-│   └── src/test/java/            # Unit & E2E Integration tests (47 tests)
+│   └── src/test/java/            # Unit & E2E Integration tests (49 tests)
 ├── frontend/                     # React 19 + TypeScript + Vite Workbench
-│   ├── src/pages/                # Home, Experiments, NewExperiment, Detail, Certifier, CashMachineLab, Problems, Docs
+│   ├── src/pages/                # Home, Experiments, NewExperiment, Detail, Certifier, CashMachineLab, Labs, Problems, Docs
 │   ├── src/components/           # Navigation, ReplayPlayer, StatusBadge, ExplanationPanel, Shared
-│   └── src/test/                 # Vitest + React Testing Library suite (19 tests)
+│   └── src/test/                 # Vitest + React Testing Library suite (21 tests)
 ├── scripts/                      # Cross-platform Linux Docker build/test runners
 └── docs/                         # Specifications, deviations, and phase verification reports
 ```

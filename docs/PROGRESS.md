@@ -138,3 +138,17 @@ vite build: 43 modules transformed, built in 926ms
   - Frontend `oxlint`: `Found 0 warnings and 0 errors.` (30 files)
   - Frontend `vitest --run`: `Test Files  5 passed (5)`, `Tests  19 passed (19)`
   - Frontend `tsc -b && vite build`: `built in 516ms` (`44 modules transformed`)
+
+## Tier 5 — Worst-Case Ratio Hunter, Knapsack 1/2-Approx & Empirical Complexity Lab (Verified)
+
+- **Deliverables:**
+  - `knapsack_01`: added `density_or_best_item` (1/2-approximation heuristic taking `max(ratio greedy, best single feasible item)`) across `knapsack_01.cpp`, `search_engine.cpp`, and `ProblemRegistryService.java`.
+  - Engine (`engine/include/greedybreaker/labs/labs.hpp`, `engine/src/labs/labs.cpp`, `command_router.cpp`): added `ratio_hunt` (seeded hill-climbing with random restarts across `knapsack_01`, `coin_change`, `activity_selection`, `huffman_coding` outputting trajectory & disclaimers) and `complexity_lab` (warmup + adaptive batch median/IQR timing across doubling `N` ladders with log-log OLS slope, `R^2`, and scaling caveats). Added 4 unit tests in `engine/tests/unit/test_labs.cpp`.
+  - Backend (`RatioHuntRequest`, `ComplexityLabRequest`, `LabController`): added `POST /api/v1/labs/ratio-hunt` and `POST /api/v1/labs/complexity` with `LabControllerTest`.
+  - Frontend (`LabsPage.tsx`, route `/labs`, `HomePage` card): Ratio Hunter tab (including 1-click Plain Density vs 1/2-Approx comparison + trajectory SVG chart + disclaimers) and Complexity Lab tab (pure-SVG log-log scaling chart + median/IQR/doubling-exponent table). Added `labs.test.tsx`.
+- **Real Command Output (`powershell -ExecutionPolicy Bypass -File scripts\test-linux.ps1`):**
+  - Engine CTest: `67/67 passed` (including `LabsTest.*`)
+  - Backend `mvn test`: `Tests run: 49, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`)
+  - Frontend `oxlint`: `Found 0 warnings and 0 errors.` (32 files)
+  - Frontend `vitest --run`: `Test Files  6 passed (6)`, `Tests  21 passed (21)`
+  - Frontend `tsc -b && vite build`: `built in 632ms` (`45 modules transformed`)

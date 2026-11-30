@@ -610,3 +610,84 @@ export interface AtmAuditResponse {
   outcomes: AtmAmountOutcome[];
   monte_carlo: AtmMonteCarloPoint[];
 }
+
+export interface RatioHuntRequest {
+  problemType: string;
+  strategyId?: string;
+  n?: number;
+  scaleBound?: number;
+  restarts?: number;
+  stepsPerRestart?: number;
+  seed?: number;
+}
+
+export interface RatioTrajectoryPoint {
+  eval_index: number;
+  current_ratio: number;
+  best_ratio: number;
+}
+
+export interface RatioHuntResponse {
+  schema_version: string;
+  command: string;
+  problem_type: string;
+  strategy_id: string;
+  oracle_id: string;
+  objective_direction: 'MINIMIZE' | 'MAXIMIZE';
+  n: number;
+  scale_bound: number;
+  restarts: number;
+  steps_per_restart: number;
+  seed: number;
+  total_evaluations: number;
+  worst_ratio: number;
+  worst_gap: number;
+  greedy_value: number;
+  optimal_value: number;
+  unbounded_ratio_seen: boolean;
+  best_instance: unknown;
+  greedy_selection: number[];
+  optimal_selection: number[];
+  known_theoretical_bound: string;
+  theoretical_bound_numeric: number | null;
+  disclaimer: string;
+  trajectory: RatioTrajectoryPoint[];
+}
+
+export interface ComplexityLabRequest {
+  problemType: string;
+  strategyId?: string;
+  sizes?: number[];
+  repeats?: number;
+  seed?: number;
+}
+
+export interface ComplexityPoint {
+  n: number;
+  auxiliary_param: number;
+  batch_iterations: number;
+  greedy_median_ns: number;
+  greedy_iqr_ns: number;
+  oracle_median_ns: number;
+  oracle_iqr_ns: number;
+  greedy_doubling_exponent: number | null;
+  oracle_doubling_exponent: number | null;
+}
+
+export interface ComplexityLabResponse {
+  schema_version: string;
+  command: string;
+  problem_type: string;
+  strategy_id: string;
+  oracle_id: string;
+  repeats: number;
+  seed: number;
+  empirical_greedy_slope: number;
+  greedy_r2: number;
+  empirical_oracle_slope: number;
+  oracle_r2: number;
+  theoretical_greedy: string;
+  theoretical_oracle: string;
+  caveat: string;
+  points: ComplexityPoint[];
+}

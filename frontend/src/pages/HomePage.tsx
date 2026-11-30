@@ -218,6 +218,21 @@ export function HomePage() {
                 </Link>
               </CardBody>
             </Card>
+
+            <Card>
+              <CardHeader>
+                <h3>6. Ratio &amp; Complexity Lab</h3>
+                <span className="badge badge-primary">Empirical Bounds</span>
+              </CardHeader>
+              <CardBody>
+                <p className="text-secondary text-sm mb-4">
+                  Hunt worst-case greedy approximation ratios via hill-climbing (vs 1/2-approx knapsack) and fit log-log runtime scaling slopes.
+                </p>
+                <Link to="/labs" className="btn btn-secondary btn-sm">
+                  Open Labs →
+                </Link>
+              </CardBody>
+            </Card>
           </div>
         </section>
 

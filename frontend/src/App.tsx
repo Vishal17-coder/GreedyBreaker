@@ -9,6 +9,7 @@ import { ExperimentDetailPage } from './pages/ExperimentDetailPage';
 import { ProblemsPage, ProblemDetailPage } from './pages/ProblemsPage';
 import { CertifierPage } from './pages/CertifierPage';
 import { CashMachineLabPage } from './pages/CashMachineLabPage';
+import { LabsPage } from './pages/LabsPage';
 import { DocsPage } from './pages/DocsPage';
 
 export function AppRoutes() {
@@ -23,6 +24,7 @@ export function AppRoutes() {
             <Route path="/experiments/:id" element={<ExperimentDetailPage />} />
             <Route path="/certifier" element={<CertifierPage />} />
             <Route path="/cash-machine" element={<CashMachineLabPage />} />
+            <Route path="/labs" element={<LabsPage />} />
             <Route path="/problems" element={<ProblemsPage />} />
             <Route path="/problems/:problemId" element={<ProblemDetailPage />} />
             <Route path="/docs" element={<DocsPage />} />
