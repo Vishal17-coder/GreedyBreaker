@@ -2,19 +2,27 @@ package com.greedybreaker.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 
 /**
- * Grounded explanation chat request. Intentionally excludes any client-supplied
- * context or systemPrompt fields; context is built strictly server-side from
- * stored experiment records.
+ * Validated, grounded explanation chat request. Intentionally omits client-supplied
+ * context or systemPrompt fields; context is loaded server-side by experimentId.
  */
 public class ChatRequest {
 
+    @NotBlank(message = "experimentId is required")
+    @Size(max = 64, message = "experimentId length exceeded")
     @JsonProperty("experimentId")
     @JsonAlias("experiment_id")
     private String experimentId;
 
+    @NotEmpty(message = "messages must not be empty")
+    @Size(max = 10, message = "At most 10 messages are allowed per request")
+    @Valid
     @JsonProperty("messages")
     private List<ChatMessageDTO> messages;
 

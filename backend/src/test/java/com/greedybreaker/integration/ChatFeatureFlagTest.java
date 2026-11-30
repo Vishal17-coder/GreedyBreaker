@@ -31,7 +31,9 @@ class ChatFeatureFlagTest {
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<String> entity = new HttpEntity<>("{\"messages\":[{\"role\":\"user\",\"text\":\"hi\"}]}", headers);
+        HttpEntity<String> entity = new HttpEntity<>(
+                "{\"experimentId\":\"exp-1\",\"messages\":[{\"role\":\"user\",\"text\":\"hi\"}]}",
+                headers);
 
         ResponseEntity<ErrorResponseDTO> chatRes =
                 restTemplate.postForEntity("/api/v1/chat", entity, ErrorResponseDTO.class);

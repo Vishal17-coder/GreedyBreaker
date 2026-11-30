@@ -3,6 +3,8 @@ package com.greedybreaker.chat;
 import com.greedybreaker.dto.request.ChatRequest;
 import com.greedybreaker.dto.response.ChatResponse;
 import com.greedybreaker.dto.response.ChatStatusDTO;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -21,7 +23,8 @@ public class ChatController {
     }
 
     @PostMapping
-    public ChatResponse chat(@RequestBody ChatRequest request) {
-        return service.reply(request);
+    public ChatResponse chat(@Valid @RequestBody ChatRequest request, HttpServletRequest httpReq) {
+        String clientIp = httpReq != null ? httpReq.getRemoteAddr() : "unknown";
+        return service.reply(request, clientIp);
     }
 }

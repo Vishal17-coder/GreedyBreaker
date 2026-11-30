@@ -7,8 +7,10 @@ import com.greedybreaker.dto.response.ChatResponse;
 import com.greedybreaker.dto.response.ChatStatusDTO;
 import com.greedybreaker.dto.response.ExplanationResponseDTO;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -17,6 +19,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class ChatService {
 
     private static final Logger log = LoggerFactory.getLogger(ChatService.class);
+    private static final Pattern HTML_TAG_PATTERN = Pattern.compile("<[^>]*>");
+    private static final Pattern SCRIPT_STYLE_PATTERN =
+            Pattern.compile("(?is)<(script|style)[^>]*>.*?</\\1>");
+    private static final Pattern CONTROL_CHAR_PATTERN =
+            Pattern.compile("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]");
 
     public static final String SYSTEM_PROMPT = """
         You are the explanation assistant for Greedy Breaker.
@@ -32,16 +39,27 @@ public class ChatService {
     private final ChatProperties chatProperties;
     private final ChatContextBuilder contextBuilder;
     private final TemplateProvider templateProvider;
+    private final ChatRateLimiter rateLimiter;
     private final List<ExplanationProvider> providers;
+
+    @Autowired
+    public ChatService(ChatProperties chatProperties,
+                       ChatContextBuilder contextBuilder,
+                       TemplateProvider templateProvider,
+                       ChatRateLimiter rateLimiter,
+                       List<ExplanationProvider> providers) {
+        this.chatProperties = chatProperties;
+        this.contextBuilder = contextBuilder;
+        this.templateProvider = templateProvider;
+        this.rateLimiter = rateLimiter;
+        this.providers = providers;
+    }
 
     public ChatService(ChatProperties chatProperties,
                        ChatContextBuilder contextBuilder,
                        TemplateProvider templateProvider,
                        List<ExplanationProvider> providers) {
-        this.chatProperties = chatProperties;
-        this.contextBuilder = contextBuilder;
-        this.templateProvider = templateProvider;
-        this.providers = providers;
+        this(chatProperties, contextBuilder, templateProvider, new ChatRateLimiter(chatProperties), providers);
     }
 
     public ChatStatusDTO getStatus() {
@@ -68,6 +86,10 @@ public class ChatService {
     }
 
     public ChatResponse reply(ChatRequest req) {
+        return reply(req, "local");
+    }
+
+    public ChatResponse reply(ChatRequest req, String clientIp) {
         if (!chatProperties.isEnabled()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "AI explanations are disabled.");
@@ -77,6 +99,10 @@ public class ChatService {
         }
         if (req.getMessages() == null || req.getMessages().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No messages provided.");
+        }
+        if (!rateLimiter.tryAcquire(clientIp)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Rate limit exceeded. Please wait a minute before sending more requests.");
         }
 
         GroundedExperimentContext ctx = contextBuilder.build(req.getExperimentId());
@@ -94,8 +120,11 @@ public class ChatService {
             try {
                 ExplanationProvider.ProviderResult res =
                         primary.explain(ctx, SYSTEM_PROMPT, delimitedDataBlock, recent);
-                if (res != null && res.reply() != null && !res.reply().isBlank()) {
-                    return new ChatResponse(ctx.experimentId(), res.reply(), res.source(), LLM_DISCLAIMER);
+                if (res != null && res.reply() != null) {
+                    String cleaned = sanitizeReply(res.reply(), chatProperties.getMaxReplyChars());
+                    if (!cleaned.isBlank()) {
+                        return new ChatResponse(ctx.experimentId(), cleaned, res.source(), LLM_DISCLAIMER);
+                    }
                 }
             } catch (Exception ex) {
                 log.warn("Primary explanation provider '{}' failed for experiment {}; falling back to TemplateProvider: {}",
@@ -107,9 +136,20 @@ public class ChatService {
                 templateProvider.explain(ctx, SYSTEM_PROMPT, delimitedDataBlock, recent);
         return new ChatResponse(
                 ctx.experimentId(),
-                fallback.reply(),
+                sanitizeReply(fallback.reply(), chatProperties.getMaxReplyChars()),
                 TemplateProvider.TEMPLATE_SOURCE,
                 TemplateProvider.TEMPLATE_DISCLAIMER);
+    }
+
+    static String sanitizeReply(String raw, int maxChars) {
+        if (raw == null) return "";
+        String noScript = SCRIPT_STYLE_PATTERN.matcher(raw).replaceAll("");
+        String noHtml = HTML_TAG_PATTERN.matcher(noScript).replaceAll("");
+        String noCtrl = CONTROL_CHAR_PATTERN.matcher(noHtml).replaceAll("").trim();
+        if (maxChars > 0 && noCtrl.length() > maxChars) {
+            return noCtrl.substring(0, maxChars);
+        }
+        return noCtrl;
     }
 
     private ExplanationProvider resolvePrimaryProvider() {
