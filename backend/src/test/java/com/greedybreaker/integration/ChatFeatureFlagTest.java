@@ -40,5 +40,15 @@ class ChatFeatureFlagTest {
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, chatRes.getStatusCode());
         assertNotNull(chatRes.getBody());
         assertEquals(503, chatRes.getBody().getStatus());
+        assertFalse(statusRes.getBody().toString().contains("GEMINI_API_KEY"));
+    }
+
+    @org.springframework.beans.factory.annotation.Value("${server.error.include-message}")
+    private String includeMessage;
+
+    @Test
+    @DisplayName("Config enforces server.error.include-message=never")
+    void testErrorIncludeMessageIsNever() {
+        assertEquals("never", includeMessage);
     }
 }
