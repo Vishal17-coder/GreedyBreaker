@@ -15,7 +15,13 @@ import org.springframework.http.ResponseEntity;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+            "greedybreaker.chat.enabled=false",
+            "greedybreaker.chat.provider=gemini"
+        }
+)
 class ChatFeatureFlagTest {
 
     @Autowired
