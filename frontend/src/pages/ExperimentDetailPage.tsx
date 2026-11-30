@@ -21,6 +21,7 @@ import {
   isRunning,
 } from '../types';
 import { StatusBadge } from '../components/StatusBadge';
+import { ExplanationPanel } from '../components/ExplanationPanel';
 import {
   Breadcrumb,
   LoadingPage,
@@ -378,6 +379,8 @@ function OverviewTab({
           </table>
         </div>
       </div>
+
+      <ExplanationPanel experimentId={experiment.id} />
     </div>
   );
 }

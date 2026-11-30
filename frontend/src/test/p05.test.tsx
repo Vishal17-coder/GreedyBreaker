@@ -27,6 +27,10 @@ vi.mock('../api', async () => {
       getForensics: vi.fn(),
       reproduce: vi.fn(),
     },
+    chatApi: {
+      getStatus: vi.fn().mockResolvedValue({ enabled: false, providerConfigured: false }),
+      ask: vi.fn(),
+    },
   };
 });
 

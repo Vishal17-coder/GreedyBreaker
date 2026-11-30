@@ -20,6 +20,8 @@ import type {
   ExperimentStatus,
   ProblemType,
   ChatStatus,
+  ChatMessage,
+  ChatResponse,
 } from './types';
 
 const BASE_URL = '/api/v1';
@@ -132,6 +134,10 @@ export const experimentsApi = {
 export const chatApi = {
   /** GET /api/v1/chat/status */
   getStatus: (): Promise<ChatStatus> => get('/chat/status'),
+
+  /** POST /api/v1/chat */
+  ask: (experimentId: string, messages: ChatMessage[]): Promise<ChatResponse> =>
+    post('/chat', { experimentId, messages }),
 };
 
 // --- Error helpers --------------------------------------------------------

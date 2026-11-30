@@ -345,6 +345,18 @@ export interface ChatStatus {
   providerConfigured: boolean;
 }
 
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface ChatResponse {
+  experimentId: string;
+  reply: string;
+  source: 'LLM' | 'TEMPLATE';
+  disclaimer: string;
+}
+
 // --- UI Helpers -----------------------------------------------------------
 
 /** Whether an experiment status is in a terminal (final) state */
