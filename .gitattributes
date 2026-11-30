@@ -3,3 +3,5 @@
 backend/mvnw text eol=lf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+
+mvnw text eol=lf

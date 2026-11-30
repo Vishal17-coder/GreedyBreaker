@@ -4,14 +4,21 @@
 
 ---
 
-## 1. Quick Start (One-Command Docker Demo)
+## 1. Run the Project (Quick Start)
 
-```bash
-docker compose up -d --build
-```
+Docker is the supported runtime on Windows machines because Windows Smart App Control blocks unsigned freshly built C++ `.exe` binaries and native `.node` addons.
 
-- Opens full React 19 UI + Spring Boot 3.3 API + compiled C++20 engine at **`http://localhost:8080`** (running as non-root `uid=1001`, persistent H2 database volume `greedybreaker_db`).
-- Health & Readiness Check: `GET http://localhost:8080/api/v1/health` -> `{"status":"UP","engine":"UP","database":"UP"}`.
+- **Windows (Git Bash or WSL with Docker Desktop running):**
+  ```bash
+  bash start.sh
+  ```
+- **Linux / macOS:**
+  ```bash
+  ./start.sh
+  ```
+- **App URL & Readiness Check:** Open **`http://localhost:8080`** (health endpoint `http://localhost:8080/api/v1/health` returns `{"status":"UP","engine":"UP","database":"UP"}`).
+- **Stop (keeps stored experiments):** `./stop.sh` (`bash stop.sh` on Windows)
+- **Stop & Wipe Database Volume:** `./stop.sh --purge` (pass `--yes` to skip prompt)
 - **Zero API keys or network access required:** AI chat (`GREEDYBREAKER_CHAT_ENABLED`) defaults to `false`. Deterministic explanations and all algorithmic tools work completely offline.
 
 ### Running Full Linux Verification Locally (Docker)
