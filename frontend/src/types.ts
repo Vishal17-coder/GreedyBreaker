@@ -357,6 +357,16 @@ export interface ChatResponse {
   disclaimer: string;
 }
 
+export interface ExplanationResponse {
+  experiment_id: string;
+  problem_type: string;
+  status: ExperimentStatus;
+  explanation: string;
+  sections: string[];
+  source: 'TEMPLATE';
+  disclaimer: string;
+}
+
 // --- UI Helpers -----------------------------------------------------------
 
 /** Whether an experiment status is in a terminal (final) state */

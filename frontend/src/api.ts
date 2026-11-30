@@ -22,6 +22,7 @@ import type {
   ChatStatus,
   ChatMessage,
   ChatResponse,
+  ExplanationResponse,
 } from './types';
 
 const BASE_URL = '/api/v1';
@@ -105,6 +106,10 @@ export const experimentsApi = {
   /** GET /api/v1/experiments/:id/forensics */
   getForensics: (id: string): Promise<ForensicReport> =>
     get(`/experiments/${id}/forensics`),
+
+  /** GET /api/v1/experiments/:id/explanation */
+  getExplanation: (id: string): Promise<ExplanationResponse> =>
+    get(`/experiments/${id}/explanation`),
 
   /** POST /api/v1/experiments/:id/reproduce */
   reproduce: (id: string): Promise<ReproductionResult> =>

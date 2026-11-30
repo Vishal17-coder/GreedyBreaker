@@ -5,6 +5,7 @@ import com.greedybreaker.dto.request.ChatMessageDTO;
 import com.greedybreaker.dto.request.ChatRequest;
 import com.greedybreaker.dto.response.ChatResponse;
 import com.greedybreaker.dto.response.ChatStatusDTO;
+import com.greedybreaker.dto.response.ExplanationResponseDTO;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,6 +47,23 @@ public class ChatService {
         ExplanationProvider primary = resolvePrimaryProvider();
         boolean configured = primary != null && primary.isConfigured();
         return new ChatStatusDTO(chatProperties.isEnabled(), configured);
+    }
+
+    /**
+     * Always-on deterministic explanation derived strictly from stored experiment,
+     * counterexample, and forensic records. Works with AI chat disabled and zero network.
+     */
+    public ExplanationResponseDTO getDeterministicExplanation(String experimentId) {
+        GroundedExperimentContext ctx = contextBuilder.build(experimentId);
+        return new ExplanationResponseDTO(
+                ctx.experimentId(),
+                ctx.problemType(),
+                ctx.status(),
+                templateProvider.buildPlainExplanation(ctx),
+                templateProvider.buildStructuredSections(ctx),
+                TemplateProvider.TEMPLATE_SOURCE,
+                TemplateProvider.TEMPLATE_DISCLAIMER
+        );
     }
 
     public ChatResponse reply(ChatRequest req) {

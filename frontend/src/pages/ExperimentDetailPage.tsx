@@ -380,7 +380,7 @@ function OverviewTab({
         </div>
       </div>
 
-      <ExplanationPanel experimentId={experiment.id} />
+      <ExplanationPanel experimentId={experiment.id} status={experiment.status} />
     </div>
   );
 }

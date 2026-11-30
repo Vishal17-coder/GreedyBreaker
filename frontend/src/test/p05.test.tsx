@@ -25,6 +25,15 @@ vi.mock('../api', async () => {
       getResult: vi.fn(),
       getCounterexample: vi.fn(),
       getForensics: vi.fn(),
+      getExplanation: vi.fn().mockResolvedValue({
+        experiment_id: 'exp-mock',
+        problem_type: 'coin_change',
+        status: 'COMPLETED',
+        explanation: 'Mock deterministic explanation.',
+        sections: [],
+        source: 'TEMPLATE',
+        disclaimer: 'Deterministic explanation from stored forensics data, not a mathematical proof',
+      }),
       reproduce: vi.fn(),
     },
     chatApi: {
