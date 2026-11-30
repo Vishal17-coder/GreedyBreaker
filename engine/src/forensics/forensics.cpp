@@ -4,6 +4,8 @@
 #include "greedybreaker/problems/fractional_knapsack.hpp"
 #include "greedybreaker/problems/huffman_coding.hpp"
 #include "greedybreaker/problems/knapsack_01.hpp"
+#include "greedybreaker/problems/set_cover.hpp"
+#include "greedybreaker/problems/bin_packing.hpp"
 #include "greedybreaker/serialization/json_adapters.hpp"
 #include <algorithm>
 #include <map>
@@ -197,6 +199,39 @@ ForensicReport ForensicAnalyzer::analyze(
                 }
             }
         }
+    } else if (problem_type == "set_cover") {
+        std::set<int64_t> opt_set(oracle.items_selected.begin(), oracle.items_selected.end());
+        for (size_t i = 0; i < greedy.items_selected.size(); ++i) {
+            int64_t sub_id = greedy.items_selected[i];
+            if (opt_set.find(sub_id) == opt_set.end()) {
+                rep.divergence_step_index = static_cast<int64_t>(i);
+                rep.critical_greedy_action = (i < greedy.trace.size())
+                    ? greedy.trace.step_at(i).action_description
+                    : ("Selected Subset " + std::to_string(sub_id));
+                rep.optimal_alternative_action = "Choose exact disjoint optimal cover subsets.";
+                rep.causal_consequence = "Greedy chose overlapping Subset " + std::to_string(sub_id) +
+                    " for short-term coverage gain, forcing " +
+                    std::to_string(static_cast<int64_t>(greedy.objective_value)) +
+                    " subsets total vs exact optimal " +
+                    std::to_string(static_cast<int64_t>(oracle.optimal_value)) + ".";
+                rep.evidence_confidence = "HIGH_CONFIDENCE_EVIDENCE";
+                return rep;
+            }
+        }
+    } else if (problem_type == "bin_packing") {
+        int opt_bins = static_cast<int>(oracle.optimal_value);
+        for (size_t i = 0; i < greedy.trace.size(); ++i) {
+            const auto& step = greedy.trace.step_at(i);
+            if (step.cumulative_objective > static_cast<double>(opt_bins) + 1e-9) {
+                rep.divergence_step_index = static_cast<int64_t>(i);
+                rep.critical_greedy_action = step.action_description;
+                rep.optimal_alternative_action = "Re-partition earlier items cleanly to stay within " + std::to_string(opt_bins) + " bins.";
+                rep.causal_consequence = "Greedy placement exhausted slack in earlier bins, forcing Bin " +
+                    std::to_string(opt_bins + 1) + " beyond the exact minimum " + std::to_string(opt_bins) + " bins.";
+                rep.evidence_confidence = "HIGH_CONFIDENCE_EVIDENCE";
+                return rep;
+            }
+        }
     }
 
     // Default if specific discrete step cannot be definitively isolated
@@ -257,6 +292,22 @@ ForensicReport ForensicAnalyzer::analyze_instance(
         greedy = problems::HuffmanCodingProblem::solve_greedy(inst, resolved_strategy);
         oracle = problems::HuffmanCodingProblem::solve_exact_subset_dp(inst);
         ver = core::verify(problems::HuffmanCodingProblem::objective(), greedy, oracle);
+    } else if (problem_type == "set_cover") {
+        auto inst = instance_json.get<problems::SetCoverInstance>();
+        if (resolved_strategy.empty() || resolved_strategy == "default") resolved_strategy = "max_newly_covered";
+        greedy = problems::SetCoverProblem::solve_greedy(inst, resolved_strategy);
+        oracle = (oracle_id == "exhaustive_exact")
+            ? problems::SetCoverProblem::solve_exact_exhaustive(inst)
+            : problems::SetCoverProblem::solve_exact_dp(inst);
+        ver = core::verify(problems::SetCoverProblem::objective(), greedy, oracle);
+    } else if (problem_type == "bin_packing") {
+        auto inst = instance_json.get<problems::BinPackingInstance>();
+        if (resolved_strategy.empty() || resolved_strategy == "default") resolved_strategy = "first_fit_decreasing";
+        greedy = problems::BinPackingProblem::solve_greedy(inst, resolved_strategy);
+        oracle = (oracle_id == "exhaustive_exact")
+            ? problems::BinPackingProblem::solve_exact_exhaustive(inst)
+            : problems::BinPackingProblem::solve_exact_dp(inst);
+        ver = core::verify(problems::BinPackingProblem::objective(), greedy, oracle);
     }
 
     return analyze(problem_type, instance_json, greedy, oracle, ver, minimality_status, resolved_strategy);

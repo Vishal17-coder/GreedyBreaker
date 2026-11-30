@@ -8,7 +8,9 @@ public enum ProblemType {
     KNAPSACK_01("knapsack_01"),
     ACTIVITY_SELECTION("activity_selection"),
     FRACTIONAL_KNAPSACK("fractional_knapsack"),
-    HUFFMAN_CODING("huffman_coding");
+    HUFFMAN_CODING("huffman_coding"),
+    SET_COVER("set_cover"),
+    BIN_PACKING("bin_packing");
 
     private final String id;
 

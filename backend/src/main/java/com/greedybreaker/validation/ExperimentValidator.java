@@ -140,6 +140,16 @@ public class ExperimentValidator {
                 validateRange(space, "symbol_count", errors, 2, 14);
                 validateRange(space, "frequency_range", errors, 1, 100_000);
             }
+            case SET_COVER -> {
+                validateRange(space, "universe_size", errors, 2, 20);
+                validateRange(space, "subset_count", errors, 2, 16);
+                validateRange(space, "subset_size_range", errors, 1, 20);
+            }
+            case BIN_PACKING -> {
+                validateRange(space, "item_count", errors, 2, 16);
+                validateRange(space, "size_range", errors, 1, 1000);
+                validateRange(space, "capacity_range", errors, 1, 1000);
+            }
         }
     }
 
@@ -215,6 +225,19 @@ public class ExperimentValidator {
                     long nMax = space.path("symbol_count").path("max").asLong(4);
                     long fSpan = Math.max(1, space.path("frequency_range").path("max").asLong(100) - space.path("frequency_range").path("min").asLong(1) + 1);
                     double total = Math.pow(fSpan, nMax);
+                    return (total > 1e12) ? 1_000_000_000_000L : (long) total;
+                }
+                case SET_COVER -> {
+                    long uMax = space.path("universe_size").path("max").asLong(6);
+                    long mMax = space.path("subset_count").path("max").asLong(4);
+                    double total = Math.pow(Math.pow(2.0, Math.min(20, uMax)), mMax);
+                    return (total > 1e12) ? 1_000_000_000_000L : (long) total;
+                }
+                case BIN_PACKING -> {
+                    long nMax = space.path("item_count").path("max").asLong(6);
+                    long sSpan = Math.max(1, space.path("size_range").path("max").asLong(10) - space.path("size_range").path("min").asLong(1) + 1);
+                    long cSpan = Math.max(1, space.path("capacity_range").path("max").asLong(12) - space.path("capacity_range").path("min").asLong(8) + 1);
+                    double total = Math.pow(sSpan, nMax) * cSpan;
                     return (total > 1e12) ? 1_000_000_000_000L : (long) total;
                 }
             }

@@ -6,6 +6,8 @@
 #include "greedybreaker/problems/activity_selection.hpp"
 #include "greedybreaker/problems/fractional_knapsack.hpp"
 #include "greedybreaker/problems/huffman_coding.hpp"
+#include "greedybreaker/problems/set_cover.hpp"
+#include "greedybreaker/problems/bin_packing.hpp"
 #include <cstdint>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -56,6 +58,16 @@ public:
     [[nodiscard]] static MinimizationResult minimize_fractional_knapsack(
         const problems::FractionalKnapsackInstance& original,
         const std::string& strategy = "min_weight_first"
+    );
+
+    [[nodiscard]] static MinimizationResult minimize_set_cover(
+        const problems::SetCoverInstance& original,
+        const std::string& strategy = "max_newly_covered"
+    );
+
+    [[nodiscard]] static MinimizationResult minimize_bin_packing(
+        const problems::BinPackingInstance& original,
+        const std::string& strategy = "first_fit_decreasing"
     );
 
     // Generic JSON dispatch

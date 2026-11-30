@@ -62,3 +62,7 @@ This document transparently records every intentional limit, approximation bound
 ### Tier 5 Methodology Disclaimers (Ratio Hunter & Complexity Lab)
 - **Ratio Hunter (`ratio_hunt`):** Seeded hill-climbing searches bounded parameter ranges to construct high-ratio counterexample lower bounds. Observed `worst_ratio` is an empirical lower bound (even for `density_or_best_item`, empirical verification `<= 2.0` illustrates the 1/2-approximation guarantee empirically rather than formally proving it).
 - **Complexity Lab (`complexity_lab`):** Container CPU scheduling, cache behavior, timer batching, and scaling auxiliary parameters (e.g. `W = 12N` in 0/1 Knapsack DP, `T = max(60, 25N)` in Coin Change) directly influence measured `log2-log2` OLS slopes; Huffman Coding is capped at `N <= 12` to bound exact $O(3^N)$ subset DP runtime.
+
+### Tier 6 Bounds (Set Cover & Bin Packing)
+- **Set Cover (`set_cover`):** Exact bitmask shortest-path BFS oracle is exact for universe size `U <= 20` (`<= 1,048,576` masks). Inputs with `U > 20` explicitly return `confidence = APPROXIMATION` rather than silently truncating exact guarantees. Search bounds enforce `U in [2, 20]` and `M in [2, 16]`; streaming `EXHAUSTIVE` mode handles `U <= 10` directly before returning `PARTIAL` on larger universes. `minimize_set_cover` performs iterative 1-minimal removal of redundant subsets while preserving valid `[0, U-1]` indices.
+- **Bin Packing (`bin_packing`):** Exact subset DP oracle (`O(N * 2^N)`) is exact for `N <= 16` items; larger item counts return `APPROXIMATION` via FFD fallback.

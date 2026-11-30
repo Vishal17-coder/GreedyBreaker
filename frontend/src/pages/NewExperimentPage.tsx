@@ -53,6 +53,18 @@ function defaultSearchSpace(problemType: ProblemType): Record<string, { min: num
         symbol_count: { min: 4, max: 8 },
         frequency_range: { min: 1, max: 100 },
       };
+    case 'set_cover':
+      return {
+        universe_size: { min: 5, max: 7 },
+        subset_count: { min: 3, max: 5 },
+        subset_size_range: { min: 2, max: 4 },
+      };
+    case 'bin_packing':
+      return {
+        item_count: { min: 5, max: 7 },
+        size_range: { min: 2, max: 6 },
+        capacity_range: { min: 9, max: 11 },
+      };
     default:
       return {};
   }
@@ -84,6 +96,18 @@ function getSpaceFields(problemType: ProblemType): Array<{ key: string; label: s
       return [
         { key: 'symbol_count', label: 'Symbol Count', hint: 'Number of distinct symbols per candidate (exact subset DP <= 14)' },
         { key: 'frequency_range', label: 'Frequency Range', hint: 'Symbol weights/frequencies' },
+      ];
+    case 'set_cover':
+      return [
+        { key: 'universe_size', label: 'Universe Size |U|', hint: 'Elements 0..U-1 (exact bitmask BFS <= 20)' },
+        { key: 'subset_count', label: 'Subset Count (M)', hint: 'Number of subsets per candidate (2..16)' },
+        { key: 'subset_size_range', label: 'Subset Cardinality Range', hint: 'Elements per subset (1..U)' },
+      ];
+    case 'bin_packing':
+      return [
+        { key: 'item_count', label: 'Item Count (N)', hint: 'Number of items per instance (exact subset DP <= 16)' },
+        { key: 'size_range', label: 'Item Size Range', hint: 'Item weights (<= bin capacity)' },
+        { key: 'capacity_range', label: 'Bin Capacity Range (C)', hint: 'Uniform bin capacity' },
       ];
     default:
       return [];
@@ -186,6 +210,12 @@ export function NewExperimentPage() {
     }
     if (problemType === 'huffman_coding' && (searchSpace.symbol_count?.max ?? 0) > 14) {
       warnings.push('Huffman exact subset DP is bounded to N <= 14 symbols; larger counts fall back to APPROXIMATION.');
+    }
+    if (problemType === 'set_cover' && (searchSpace.universe_size?.max ?? 0) > 20) {
+      warnings.push('Set Cover exact bitmask BFS is bounded to U <= 20 elements.');
+    }
+    if (problemType === 'bin_packing' && (searchSpace.item_count?.max ?? 0) > 16) {
+      warnings.push('Bin Packing exact subset DP is bounded to N <= 16 items.');
     }
     return { estimated_space_size: Math.min(size, 1_000_000_000), warnings };
   }, [searchSpace, strategy, problemType]);

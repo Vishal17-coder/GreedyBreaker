@@ -152,3 +152,17 @@ vite build: 43 modules transformed, built in 926ms
   - Frontend `oxlint`: `Found 0 warnings and 0 errors.` (32 files)
   - Frontend `vitest --run`: `Test Files  6 passed (6)`, `Tests  21 passed (21)`
   - Frontend `tsc -b && vite build`: `built in 632ms` (`45 modules transformed`)
+
+## Tier 6 — Set Cover & Bin Packing Families (Verified)
+
+- **Deliverables:**
+  - `set_cover` (`engine/include/greedybreaker/problems/set_cover.hpp`, `engine/src/problems/set_cover.cpp`): `max_newly_covered` greedy, independent universe-bitmask shortest-path BFS exact oracle (`O(M * 2^U)` for `U <= 20`, marking `APPROXIMATION` when `U > 20`), exhaustive `2^M` oracle, search generator (`EXHAUSTIVE`, `GUIDED` with Chvatal 3-subset trap, `RANDOMIZED`), delta-debugging subset minimizer, and forensic divergence attribution. Added 6 tests including `3,500` random brute-force cross-checks in `engine/tests/unit/test_set_cover.cpp`.
+  - `bin_packing` (`engine/include/greedybreaker/problems/bin_packing.hpp`, `engine/src/problems/bin_packing.cpp`): 4 heuristics (`next_fit`, `first_fit`, `first_fit_decreasing`, `best_fit_decreasing`), independent subset DP oracle (`O(N * 2^N)` for `N <= 16`, marking `APPROXIMATION` above 16), backtracking partition oracle, generator (`EXHAUSTIVE`, `GUIDED` with `{5,4,4,3,2,2}` @ `C=10` trap, `RANDOMIZED`), item delta-minimizer, and forensic divergence. Added 6 tests including `3,500` random brute-force cross-checks in `engine/tests/unit/test_bin_packing.cpp`.
+  - Backend (`ProblemType.java`, `ProblemRegistryService.java`, `ExperimentValidator.java`, `Tier6FamiliesE2ETest.java`): registered `set_cover` and `bin_packing` (total 7 problem families), bounds checks, and E2E counterexample + forensics verification.
+  - Frontend (`types.ts`, `ExperimentsPage.tsx`, `NewExperimentPage.tsx`, `tier6Families.test.tsx`): full wizard defaults, bounds hints, oracle approximation-limit warnings, filter support, and Vitest verification.
+- **Real Command Output (`powershell -ExecutionPolicy Bypass -File scripts\test-linux.ps1`):**
+  - Engine CTest: `79/79 passed` (`SetCoverTest.*` + `BinPackingTest.*` passing 3,500 random cross-checks each)
+  - Backend `mvn test`: `Tests run: 52, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`)
+  - Frontend `oxlint`: `Found 0 warnings and 0 errors.` (33 files)
+  - Frontend `vitest --run`: `Test Files  7 passed (7)`, `Tests  22 passed (22)`
+  - Frontend `tsc -b && vite build`: `built in 626ms` (`45 modules transformed`)

@@ -10,7 +10,9 @@ export type ProblemType =
   | 'knapsack_01'
   | 'activity_selection'
   | 'fractional_knapsack'
-  | 'huffman_coding';
+  | 'huffman_coding'
+  | 'set_cover'
+  | 'bin_packing';
 
 export type ExperimentStatus =
   | 'CREATED'
@@ -393,6 +395,8 @@ export const PROBLEM_LABELS: Record<ProblemType, string> = {
   activity_selection: 'Activity Selection',
   fractional_knapsack: 'Fractional Knapsack',
   huffman_coding: 'Huffman Coding',
+  set_cover: 'Set Cover',
+  bin_packing: 'Bin Packing',
 };
 
 export const STATUS_LABELS: Record<ExperimentStatus, string> = {

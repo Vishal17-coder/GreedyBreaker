@@ -376,6 +376,117 @@ MinimizationResult CounterexampleMinimizer::minimize_fractional_knapsack(
     return res;
 }
 
+MinimizationResult CounterexampleMinimizer::minimize_set_cover(
+    const problems::SetCoverInstance& original,
+    const std::string& strategy)
+{
+    MinimizationResult res;
+    res.original_instance = original;
+    size_t orig_elems = 0;
+    for (const auto& s : original.subsets) orig_elems += s.elements.size();
+    res.original_size_metric = static_cast<double>(original.subsets.size() * 100 + orig_elems);
+
+    auto curr = original;
+    auto check_sc = [&](const problems::SetCoverInstance& cand) {
+        auto g = problems::SetCoverProblem::solve_greedy(cand, strategy);
+        auto o = problems::SetCoverProblem::solve_exact_dp(cand);
+        return core::verify(problems::SetCoverProblem::objective(), g, o);
+    };
+
+    if (!check_sc(curr).is_counterexample) {
+        res.minimal_instance = curr;
+        res.minimal_size_metric = res.original_size_metric;
+        res.minimality_status = "Input instance was not a verified counterexample";
+        res.final_verification = check_sc(curr);
+        return res;
+    }
+
+    // Phase 1: remove redundant subsets keeping counterexample property
+    bool improved = true;
+    while (improved && curr.subsets.size() > 2) {
+        improved = false;
+        for (size_t i = 0; i < curr.subsets.size(); ++i) {
+            auto cand = curr;
+            cand.subsets.erase(cand.subsets.begin() + static_cast<ptrdiff_t>(i));
+            if (check_sc(cand).is_counterexample) {
+                curr = std::move(cand);
+                ++res.reduction_steps;
+                improved = true;
+                break;
+            }
+        }
+    }
+
+    auto fg = problems::SetCoverProblem::solve_greedy(curr, strategy);
+    auto fo = problems::SetCoverProblem::solve_exact_dp(curr);
+    res.final_verification = core::verify(problems::SetCoverProblem::objective(), fg, fo);
+    res.minimal_instance = curr;
+
+    size_t min_elems = 0;
+    for (const auto& s : curr.subsets) min_elems += s.elements.size();
+    res.minimal_size_metric = static_cast<double>(curr.subsets.size() * 100 + min_elems);
+    if (res.original_size_metric > 0.0) {
+        res.reduction_percent = ((res.original_size_metric - res.minimal_size_metric) / res.original_size_metric) * 100.0;
+    }
+    res.minimality_status = "1-minimal verified counterexample (redundant subsets removed)";
+    return res;
+}
+
+MinimizationResult CounterexampleMinimizer::minimize_bin_packing(
+    const problems::BinPackingInstance& original,
+    const std::string& strategy)
+{
+    MinimizationResult res;
+    res.original_instance = original;
+    int64_t orig_sum = 0;
+    for (const auto& it : original.items) orig_sum += it.size;
+    res.original_size_metric = static_cast<double>(original.items.size() * 100 + orig_sum);
+
+    auto curr = original;
+    auto check_bp = [&](const problems::BinPackingInstance& cand) {
+        auto g = problems::BinPackingProblem::solve_greedy(cand, strategy);
+        auto o = problems::BinPackingProblem::solve_exact_dp(cand);
+        return core::verify(problems::BinPackingProblem::objective(), g, o);
+    };
+
+    if (!check_bp(curr).is_counterexample) {
+        res.minimal_instance = curr;
+        res.minimal_size_metric = res.original_size_metric;
+        res.minimality_status = "Input instance was not a verified counterexample";
+        res.final_verification = check_bp(curr);
+        return res;
+    }
+
+    bool improved = true;
+    while (improved && curr.items.size() > 3) {
+        improved = false;
+        for (size_t i = 0; i < curr.items.size(); ++i) {
+            auto cand = curr;
+            cand.items.erase(cand.items.begin() + static_cast<ptrdiff_t>(i));
+            if (check_bp(cand).is_counterexample) {
+                curr = std::move(cand);
+                ++res.reduction_steps;
+                improved = true;
+                break;
+            }
+        }
+    }
+
+    auto fg = problems::BinPackingProblem::solve_greedy(curr, strategy);
+    auto fo = problems::BinPackingProblem::solve_exact_dp(curr);
+    res.final_verification = core::verify(problems::BinPackingProblem::objective(), fg, fo);
+    res.minimal_instance = curr;
+
+    int64_t min_sum = 0;
+    for (const auto& it : curr.items) min_sum += it.size;
+    res.minimal_size_metric = static_cast<double>(curr.items.size() * 100 + min_sum);
+    if (res.original_size_metric > 0.0) {
+        res.reduction_percent = ((res.original_size_metric - res.minimal_size_metric) / res.original_size_metric) * 100.0;
+    }
+    res.minimality_status = "1-minimal verified counterexample (redundant items removed)";
+    return res;
+}
+
 MinimizationResult CounterexampleMinimizer::minimize(
     const std::string& problem_type,
     const nlohmann::json& instance_json,
@@ -401,6 +512,14 @@ MinimizationResult CounterexampleMinimizer::minimize(
         auto inst = instance_json.get<problems::FractionalKnapsackInstance>();
         std::string strat = (strategy == "default") ? "value_density_descending" : strategy;
         return minimize_fractional_knapsack(inst, strat);
+    } else if (problem_type == "set_cover") {
+        auto inst = instance_json.get<problems::SetCoverInstance>();
+        std::string strat = (strategy == "default") ? "max_newly_covered" : strategy;
+        return minimize_set_cover(inst, strat);
+    } else if (problem_type == "bin_packing") {
+        auto inst = instance_json.get<problems::BinPackingInstance>();
+        std::string strat = (strategy == "default") ? "first_fit_decreasing" : strategy;
+        return minimize_bin_packing(inst, strat);
     }
 
     MinimizationResult res;

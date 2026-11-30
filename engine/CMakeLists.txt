@@ -37,6 +37,8 @@ add_library(greedybreaker_core STATIC
     src/problems/activity_selection.cpp
     src/problems/fractional_knapsack.cpp
     src/problems/huffman_coding.cpp
+    src/problems/set_cover.cpp
+    src/problems/bin_packing.cpp
     src/search/search_space.cpp
     src/search/search_config.cpp
     src/search/search_engine.cpp

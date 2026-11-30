@@ -161,4 +161,60 @@ void from_json(const nlohmann::json& j, HuffmanCodingSearchSpace& s) {
     if (j.contains("frequency_range")) s.frequency_range = j.at("frequency_range").get<IntRange>();
 }
 
+uint64_t SetCoverSearchSpace::estimate_cardinality() const noexcept {
+    uint64_t total = 0;
+    for (int64_t u = universe_size.min; u <= universe_size.max; ++u) {
+        if (u <= 0) continue;
+        uint64_t per_subset = 0;
+        for (int64_t k = subset_size_range.min; k <= subset_size_range.max; ++k) {
+            if (k >= 0 && k <= u) {
+                per_subset = safe_add_cap(per_subset, nCr(static_cast<uint64_t>(u), static_cast<uint64_t>(k)));
+            }
+        }
+        if (per_subset == 0) per_subset = 1;
+        for (int64_t m = subset_count.min; m <= subset_count.max; ++m) {
+            total = safe_add_cap(total, safe_pow_cap(per_subset, m));
+        }
+    }
+    return total;
+}
+
+void to_json(nlohmann::json& j, const SetCoverSearchSpace& s) {
+    j = nlohmann::json{
+        {"universe_size", s.universe_size},
+        {"subset_count", s.subset_count},
+        {"subset_size_range", s.subset_size_range}
+    };
+}
+
+void from_json(const nlohmann::json& j, SetCoverSearchSpace& s) {
+    if (j.contains("universe_size")) s.universe_size = j.at("universe_size").get<IntRange>();
+    if (j.contains("subset_count")) s.subset_count = j.at("subset_count").get<IntRange>();
+    if (j.contains("subset_size_range")) s.subset_size_range = j.at("subset_size_range").get<IntRange>();
+}
+
+uint64_t BinPackingSearchSpace::estimate_cardinality() const noexcept {
+    uint64_t span_s = static_cast<uint64_t>(std::max(int64_t{0}, size_range.span()));
+    uint64_t span_c = static_cast<uint64_t>(std::max(int64_t{0}, capacity_range.span()));
+    uint64_t total = 0;
+    for (int64_t n = item_count.min; n <= item_count.max; ++n) {
+        total = safe_add_cap(total, safe_pow_cap(span_s, n));
+    }
+    return safe_mul_cap(total, span_c);
+}
+
+void to_json(nlohmann::json& j, const BinPackingSearchSpace& s) {
+    j = nlohmann::json{
+        {"item_count", s.item_count},
+        {"size_range", s.size_range},
+        {"capacity_range", s.capacity_range}
+    };
+}
+
+void from_json(const nlohmann::json& j, BinPackingSearchSpace& s) {
+    if (j.contains("item_count")) s.item_count = j.at("item_count").get<IntRange>();
+    if (j.contains("size_range")) s.size_range = j.at("size_range").get<IntRange>();
+    if (j.contains("capacity_range")) s.capacity_range = j.at("capacity_range").get<IntRange>();
+}
+
 } // namespace greedybreaker::search

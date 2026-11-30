@@ -68,3 +68,7 @@
 ## Tier 5 Demo Cue — Ratio Hunter & Complexity Lab (`/labs`)
 - **Knapsack 1/2-Approx Contrast:** Click **Compare Density vs 1/2-Approx (Knapsack)** to show `value_density_descending` collapsing with large worst ratio (`OPT / Greedy`) while `density_or_best_item` never breaches the `2.0x` dashed ceiling line on the trajectory SVG.
 - **Empirical Scaling (`POST /api/v1/labs/complexity`):** Run the benchmark on `knapsack_01` (`N = 8..256`, `W = 12N`) or `fractional_knapsack` (`O(N log N)` greedy vs `O(N)` weighted-median LP) to inspect median/IQR doubling exponents alongside explicit noisy-slope caveats.
+
+## Tier 6 Demo Cue — Set Cover & Bin Packing (`/experiments/new` & `/problems`)
+- **Set Cover Trap (`set_cover`):** Launch a `GUIDED` run with `universe_size=[5,7]`, `subset_count=[3,5]` — engine immediately isolates Chvatal's 3-subset counterexample (`{0,2,4}, {1,3,5}, {0,1,2,3}`), where `max_newly_covered` uses 3 subsets vs 2 optimal subsets.
+- **Bin Packing FFD/BFD Trap (`bin_packing`):** Launch a `GUIDED` run with `first_fit_decreasing` on `capacity=[9,11]`, `size=[2,6]` — discovers `[5,4,4,3,2,2]` at `C=10` where FFD/BFD/FF/NF all require 3 bins while exact subset DP achieves `{5,3,2} + {4,4,2}` = 2 bins.

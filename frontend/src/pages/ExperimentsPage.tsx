@@ -22,7 +22,7 @@ const ALL_STATUSES: ExperimentStatus[] = [
 
 const PROBLEM_TYPES: ProblemType[] = [
   'coin_change', 'knapsack_01', 'activity_selection',
-  'fractional_knapsack', 'huffman_coding',
+  'fractional_knapsack', 'huffman_coding', 'set_cover', 'bin_packing',
 ];
 
 export function ExperimentsPage() {

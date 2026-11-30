@@ -39,6 +39,8 @@ Greedy Breaker produces verifiable counterexample witnesses, disclosed coverage 
 | **Fractional Knapsack** | `value_density_descending` (Optimal), `max_value_first`, `min_weight_first` | `continuous_lp_exact` (Weighted-Median Lagrangian + LP Duality `$O(N)$`) | Breaks `min_weight_first` & `max_value_first`; certifies `value_density_descending` via dual certificate |
 | **Activity Selection** | `earliest_finish_time` (Optimal), `shortest_interval`, `earliest_start_time` | `dp_exact` (`$O(N \log N)$` binary-search DP) / `exhaustive_exact` | Breaks `shortest_interval` & `earliest_start_time`; verifies `earliest_finish_time` |
 | **Huffman Coding** | `standard_huffman` (Optimal), `shannon_fano` | `subset_dp_exact` (`$O(3^N)$` bitmask subset DP, `$N \le 14$`) | Breaks top-down `shannon_fano`; verifies bottom-up `standard_huffman` |
+| **Set Cover** | `max_newly_covered` | `subset_dp_exact` (`$O(M \cdot 2^U)$` BFS, `$U \le 20$`) / `exhaustive_exact` | Overlapping greedy cover traps (e.g. Chvatal `3`-set `6`-element witness: `3` vs `2`) |
+| **Bin Packing** | `first_fit_decreasing`, `best_fit_decreasing`, `first_fit`, `next_fit` | `held_karp_exact` (`$O(N \cdot 2^N)$` subset DP, `$N \le 16$`) / `exhaustive_exact` | Slack exhaustion under greedy decreasing rules (e.g. `[5,4,4,3,2,2]` at `C=10`: `3` vs `2` bins) |
 
 ---
 
@@ -184,12 +186,13 @@ npm run dev
 | **Theory Certifiers (Kozen-Zaks Coin Systems & Edmonds-Rado Matroids)** | Verified | `coin_certifier.cpp`, `matroid_certifier.cpp`, `CertifierController.java`, `CertifierPage.tsx`, `test_certifiers.cpp` (`20,000` random systems), `CertifierControllerTest`, `certifier.test.tsx` |
 | **Cash Machine & World Currency Lab (Currencies, Repair, Bounded ATM DP & MC)** | Verified | `data/currencies.json` (`needs_verification: true`), `atm_simulator.cpp`, `CurrencyCatalogService.java`, `AtmAndCurrencyController.java`, `CashMachineLabPage.tsx`, `test_atm_currency.cpp`, `AtmAndCurrencyControllerTest`, `cashMachineLab.test.tsx` |
 | **Ratio Hunter & Empirical Complexity Lab + Knapsack 1/2-Approx** | Verified | `labs.cpp`, `knapsack_01.cpp` (`density_or_best_item`), `LabController.java`, `LabsPage.tsx`, `test_labs.cpp`, `LabControllerTest`, `labs.test.tsx` |
+| **Set Cover & Bin Packing Families (Full Pipeline + E2E)** | Verified | `set_cover.cpp`, `bin_packing.cpp`, `test_set_cover.cpp` (`3,500` cross-checks), `test_bin_packing.cpp` (`3,500` cross-checks), `Tier6FamiliesE2ETest`, `tier6Families.test.tsx` |
 
 ## 11. Current Verified Test Counts (Linux Container Baseline)
 
-- **C++20 Engine (`ctest`):** 67 / 67 tests passing (5,000-instance randomized brute-force cross-checks for every family, 20,000-system Kozen-Zaks cross-check, Matroid axiom/witness verifier, currency audit/repair & bounded ATM Monte Carlo tests, 1/2-approx & ratio-hunter/complexity tests, command router protocol, SHA-256 NIST vectors, minimizer, and minimal-witness forensics).
-- **Spring Boot Backend (`./mvnw test`):** 49 / 49 unit & E2E integration tests passing (live engine subprocess execution, `/api/v1/certify/*`, `/api/v1/currencies/*`, `/api/v1/atm/audit`, `/api/v1/labs/*`, health readiness, SHA-256 tamper rejection, `/reproduce`, legacy `RANDOMIZED_SAMPLE` compatibility, deterministic explainer, prompt-safety isolation, and offline `MockProvider` E2E).
-- **React Frontend (`vitest --run`, `oxlint`, `tsc`, `vite build`):** 21 / 21 component/route/replay/certifier/cash-machine/labs tests passing, 0 lint warnings/errors, clean production bundle.
+- **C++20 Engine (`ctest`):** 79 / 79 tests passing (`5,000`-instance / `3,500`-instance randomized brute-force cross-checks across all 7 families, 20,000-system Kozen-Zaks cross-check, Matroid axiom/witness verifier, currency audit/repair & bounded ATM Monte Carlo tests, 1/2-approx & ratio-hunter/complexity tests, command router protocol, SHA-256 NIST vectors, minimizer, and minimal-witness forensics).
+- **Spring Boot Backend (`./mvnw test`):** 52 / 52 unit & E2E integration tests passing (live engine subprocess execution across all 7 families, `/api/v1/certify/*`, `/api/v1/currencies/*`, `/api/v1/atm/audit`, `/api/v1/labs/*`, health readiness, SHA-256 tamper rejection, `/reproduce`, legacy `RANDOMIZED_SAMPLE` compatibility, deterministic explainer, prompt-safety isolation, and offline `MockProvider` E2E).
+- **React Frontend (`vitest --run`, `oxlint`, `tsc`, `vite build`):** 22 / 22 component/route/replay/certifier/cash-machine/labs/wizard tests passing, 0 lint warnings/errors, clean production bundle.
 
 ---
 
@@ -223,17 +226,17 @@ See [`docs/DEVIATIONS.md`](docs/DEVIATIONS.md) for a full log of algorithmic bou
 GreedyBreaker/
 ├── data/                         # Verified-schema reference datasets (currencies.json, needs_verification: true)
 ├── engine/                       # C++20 Algorithmic Engine
-│   ├── include/greedybreaker/    # Headers (core, sha256, problems, search, forensics, minimization, certifiers, labs)
+│   ├── include/greedybreaker/    # Headers (core, sha256, problems [7 families], search, forensics, minimization, certifiers, labs)
 │   ├── src/                      # Implementations & CLI entrypoint
-│   └── tests/                    # GoogleTest suite (67 tests)
+│   └── tests/                    # GoogleTest suite (79 tests)
 ├── backend/                      # Spring Boot 3.3.4 Backend
 │   ├── mvnw, mvnw.cmd            # Portable Apache Maven Wrapper
 │   ├── src/main/java/            # Controllers, Services, Chat/Explainers, Entities, Repositories, DTOs
-│   └── src/test/java/            # Unit & E2E Integration tests (49 tests)
+│   └── src/test/java/            # Unit & E2E Integration tests (52 tests)
 ├── frontend/                     # React 19 + TypeScript + Vite Workbench
 │   ├── src/pages/                # Home, Experiments, NewExperiment, Detail, Certifier, CashMachineLab, Labs, Problems, Docs
 │   ├── src/components/           # Navigation, ReplayPlayer, StatusBadge, ExplanationPanel, Shared
-│   └── src/test/                 # Vitest + React Testing Library suite (21 tests)
+│   └── src/test/                 # Vitest + React Testing Library suite (22 tests)
 ├── scripts/                      # Cross-platform Linux Docker build/test runners
 └── docs/                         # Specifications, deviations, and phase verification reports
 ```

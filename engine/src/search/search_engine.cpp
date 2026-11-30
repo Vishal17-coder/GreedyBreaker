@@ -4,6 +4,8 @@
 #include "greedybreaker/problems/fractional_knapsack.hpp"
 #include "greedybreaker/problems/huffman_coding.hpp"
 #include "greedybreaker/problems/knapsack_01.hpp"
+#include "greedybreaker/problems/set_cover.hpp"
+#include "greedybreaker/problems/bin_packing.hpp"
 #include "greedybreaker/search/search_space.hpp"
 #include <algorithm>
 #include <chrono>
@@ -36,6 +38,13 @@ bool is_valid_strategy_id(const std::string& problem_type, const std::string& si
     if (problem_type == "huffman_coding") {
         return sid == "standard_huffman" || sid == "shannon_fano";
     }
+    if (problem_type == "set_cover") {
+        return sid == "max_newly_covered";
+    }
+    if (problem_type == "bin_packing") {
+        return sid == "next_fit" || sid == "first_fit" ||
+               sid == "first_fit_decreasing" || sid == "best_fit_decreasing";
+    }
     return false;
 }
 
@@ -56,6 +65,12 @@ bool is_valid_oracle_id(const std::string& problem_type, const std::string& oid)
     if (problem_type == "huffman_coding") {
         return oid == "subset_dp_exact" || oid == "priority_queue_exact";
     }
+    if (problem_type == "set_cover") {
+        return oid == "subset_dp_exact" || oid == "exhaustive_exact";
+    }
+    if (problem_type == "bin_packing") {
+        return oid == "held_karp_exact" || oid == "exhaustive_exact";
+    }
     return false;
 }
 
@@ -65,6 +80,8 @@ std::string resolve_strategy_id(const std::string& problem_type, const std::stri
     if (problem_type == "knapsack_01" || problem_type == "fractional_knapsack") return "value_density_descending";
     if (problem_type == "activity_selection") return "earliest_finish_time";
     if (problem_type == "huffman_coding") return "standard_huffman";
+    if (problem_type == "set_cover") return "max_newly_covered";
+    if (problem_type == "bin_packing") return "first_fit_decreasing";
     return sid;
 }
 
@@ -74,7 +91,8 @@ std::string resolve_oracle_id(const std::string& problem_type, const std::string
         return "dp_exact";
     }
     if (problem_type == "fractional_knapsack") return "continuous_lp_exact";
-    if (problem_type == "huffman_coding") return "subset_dp_exact";
+    if (problem_type == "huffman_coding" || problem_type == "set_cover") return "subset_dp_exact";
+    if (problem_type == "bin_packing") return "held_karp_exact";
     return oid;
 }
 
@@ -241,6 +259,48 @@ bool stream_huffman_symbols(
     for (int64_t f = freq_range.min; f <= freq_range.max; ++f) {
         syms[idx] = {static_cast<int64_t>(idx + 1), "S" + std::to_string(idx + 1), f};
         if (!stream_huffman_symbols(idx + 1, n, freq_range, syms, emit)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool stream_set_cover_tuples(
+    size_t slot,
+    size_t m,
+    size_t start_pool_idx,
+    int64_t u,
+    const std::vector<std::vector<int64_t>>& subset_pool,
+    std::vector<problems::SetCoverSubset>& chosen,
+    const std::function<bool(const problems::SetCoverInstance&)>& emit)
+{
+    if (slot == m) {
+        return emit(problems::SetCoverInstance{u, chosen});
+    }
+    for (size_t i = start_pool_idx; i < subset_pool.size(); ++i) {
+        chosen[slot] = {static_cast<int64_t>(slot + 1), subset_pool[i]};
+        if (!stream_set_cover_tuples(slot + 1, m, i, u, subset_pool, chosen, emit)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool stream_bin_packing_items(
+    size_t idx,
+    size_t n,
+    int64_t capacity,
+    const IntRange& size_range,
+    std::vector<problems::BinItem>& items,
+    const std::function<bool(const problems::BinPackingInstance&)>& emit)
+{
+    if (idx == n) {
+        return emit(problems::BinPackingInstance{capacity, items});
+    }
+    int64_t hi = std::min(size_range.max, capacity);
+    for (int64_t sz = size_range.min; sz <= hi; ++sz) {
+        items[idx] = {static_cast<int64_t>(idx + 1), sz};
+        if (!stream_bin_packing_items(idx + 1, n, capacity, size_range, items, emit)) {
             return false;
         }
     }
@@ -731,6 +791,231 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
                     inst.symbols.push_back({j, "S" + std::to_string(j), dist_f(rng)});
                 }
                 if (!eval_huffman(inst)) break;
+            }
+        }
+    } else if (config.problem_type == "set_cover") {
+        SetCoverSearchSpace space;
+        if (!config.search_space.is_null() && !config.search_space.empty()) {
+            space = config.search_space.get<SetCoverSearchSpace>();
+        }
+        if (space.universe_size.min < 2 || space.universe_size.min > space.universe_size.max ||
+            space.universe_size.max > 20 ||
+            space.subset_count.min < 2 || space.subset_count.min > space.subset_count.max ||
+            space.subset_count.max > 16 ||
+            space.subset_size_range.min < 1 || space.subset_size_range.min > space.subset_size_range.max) {
+            res.status = core::Status::InvalidConfiguration("Invalid set_cover search_space bounds (universe_size in [2,20], subset_count in [2,16]).");
+            return res;
+        }
+        res.estimated_space_size = space.estimate_cardinality();
+
+        auto eval_sc = [&](const problems::SetCoverInstance& inst) -> bool {
+            if (!state.can_continue()) return false;
+            auto greedy = problems::SetCoverProblem::solve_greedy(inst, res.strategy_id);
+            auto oracle = (res.oracle_id == "exhaustive_exact")
+                ? problems::SetCoverProblem::solve_exact_exhaustive(inst)
+                : problems::SetCoverProblem::solve_exact_dp(inst);
+            auto ver = core::verify(problems::SetCoverProblem::objective(), greedy, oracle);
+            return state.record_evaluation(inst, greedy, oracle, ver,
+                [](const problems::SetCoverInstance& a, const problems::SetCoverInstance& b) {
+                    if (a.subsets.size() != b.subsets.size()) return a.subsets.size() < b.subsets.size();
+                    return a.universe_size < b.universe_size;
+                });
+        };
+
+        uint64_t exh_cap = 0, guided_cap = 0;
+        compute_stage_caps(exh_cap, guided_cap);
+
+        bool stop_all = false;
+        if (exh_cap > 0) {
+            state.current_budget = exh_cap;
+            bool finished_all = true;
+            for (int64_t u = space.universe_size.min; u <= space.universe_size.max && finished_all; ++u) {
+                if (u > 10) {
+                    // Pool of 2^u subsets would exceed streaming memory; exit to partial/sampled cleanly
+                    finished_all = false;
+                    break;
+                }
+                std::vector<std::vector<int64_t>> pool;
+                uint32_t max_mask = 1U << static_cast<uint32_t>(u);
+                for (uint32_t mask = 1; mask < max_mask; ++mask) {
+                    int pop = __builtin_popcount(mask);
+                    if (pop >= space.subset_size_range.min && pop <= space.subset_size_range.max) {
+                        std::vector<int64_t> els;
+                        for (int64_t bit = 0; bit < u; ++bit) {
+                            if (mask & (1U << static_cast<uint32_t>(bit))) els.push_back(bit);
+                        }
+                        pool.push_back(std::move(els));
+                    }
+                }
+                if (pool.empty()) continue;
+                for (int64_t m = space.subset_count.min; m <= space.subset_count.max && finished_all; ++m) {
+                    std::vector<problems::SetCoverSubset> chosen(static_cast<size_t>(m));
+                    if (!stream_set_cover_tuples(0, static_cast<size_t>(m), 0, u, pool, chosen, eval_sc)) {
+                        finished_all = false;
+                    }
+                }
+            }
+            if (finished_all) {
+                state.exhausted_space = true;
+                stop_all = true;
+            } else if (state.early_stopped_any || state.time_limit_hit || config.strategy == SearchStrategy::EXHAUSTIVE) {
+                stop_all = true;
+            }
+        }
+
+        if (!stop_all && guided_cap > res.instances_evaluated) {
+            state.current_budget = guided_cap;
+            bool guided_done = false;
+            if (space.universe_size.min <= 6 && space.universe_size.max >= 6 &&
+                space.subset_count.min <= 3 && space.subset_count.max >= 3 &&
+                space.subset_size_range.min <= 3 && space.subset_size_range.max >= 4) {
+                problems::SetCoverInstance chvatal{
+                    6,
+                    {{1, {0, 2, 4}}, {2, {1, 3, 5}}, {3, {0, 1, 2, 3}}}
+                };
+                if (!eval_sc(chvatal)) guided_done = true;
+            }
+            std::uniform_int_distribution<int64_t> dist_u(space.universe_size.min, space.universe_size.max);
+            std::uniform_int_distribution<int64_t> dist_m(space.subset_count.min, space.subset_count.max);
+            while (!guided_done && res.instances_evaluated < guided_cap) {
+                int64_t u = dist_u(rng);
+                int64_t m = dist_m(rng);
+                problems::SetCoverInstance inst{u, {}};
+                int64_t half = std::max<int64_t>(2, u / 2);
+                int64_t lo_s = std::min(u, space.subset_size_range.min);
+                int64_t hi_s = std::min(u, space.subset_size_range.max);
+                std::uniform_int_distribution<int64_t> dist_k(lo_s, std::max(lo_s, hi_s));
+                for (int64_t i = 1; i <= m; ++i) {
+                    int64_t k = (i == 1 && half >= lo_s && half <= hi_s) ? half : dist_k(rng);
+                    std::vector<int64_t> pool(static_cast<size_t>(u));
+                    std::iota(pool.begin(), pool.end(), 0);
+                    std::shuffle(pool.begin(), pool.end(), rng);
+                    pool.resize(static_cast<size_t>(std::max<int64_t>(1, k)));
+                    inst.subsets.push_back({i, std::move(pool)});
+                }
+                if (!eval_sc(inst)) guided_done = true;
+            }
+            if (state.early_stopped_any || state.time_limit_hit) stop_all = true;
+        }
+
+        if (!stop_all && res.instances_evaluated < config.max_candidates) {
+            state.current_budget = config.max_candidates;
+            std::uniform_int_distribution<int64_t> dist_u(space.universe_size.min, space.universe_size.max);
+            std::uniform_int_distribution<int64_t> dist_m(space.subset_count.min, space.subset_count.max);
+            while (res.instances_evaluated < config.max_candidates) {
+                int64_t u = dist_u(rng);
+                int64_t m = dist_m(rng);
+                problems::SetCoverInstance inst{u, {}};
+                int64_t lo_s = std::min(u, space.subset_size_range.min);
+                int64_t hi_s = std::min(u, space.subset_size_range.max);
+                std::uniform_int_distribution<int64_t> dist_k(lo_s, std::max(lo_s, hi_s));
+                for (int64_t i = 1; i <= m; ++i) {
+                    std::vector<int64_t> pool(static_cast<size_t>(u));
+                    std::iota(pool.begin(), pool.end(), 0);
+                    std::shuffle(pool.begin(), pool.end(), rng);
+                    pool.resize(static_cast<size_t>(std::max<int64_t>(1, dist_k(rng))));
+                    inst.subsets.push_back({i, std::move(pool)});
+                }
+                if (!eval_sc(inst)) break;
+            }
+        }
+    } else if (config.problem_type == "bin_packing") {
+        BinPackingSearchSpace space;
+        if (!config.search_space.is_null() && !config.search_space.empty()) {
+            space = config.search_space.get<BinPackingSearchSpace>();
+        }
+        if (space.item_count.min < 2 || space.item_count.min > space.item_count.max ||
+            space.item_count.max > 16 ||
+            space.size_range.min < 1 || space.size_range.min > space.size_range.max ||
+            space.capacity_range.min < space.size_range.min ||
+            space.capacity_range.min > space.capacity_range.max) {
+            res.status = core::Status::InvalidConfiguration("Invalid bin_packing search_space bounds (item_count in [2,16], size_range.min <= capacity_range.min).");
+            return res;
+        }
+        res.estimated_space_size = space.estimate_cardinality();
+
+        auto eval_bp = [&](const problems::BinPackingInstance& inst) -> bool {
+            if (!state.can_continue()) return false;
+            auto greedy = problems::BinPackingProblem::solve_greedy(inst, res.strategy_id);
+            auto oracle = (res.oracle_id == "exhaustive_exact")
+                ? problems::BinPackingProblem::solve_exact_exhaustive(inst)
+                : problems::BinPackingProblem::solve_exact_dp(inst);
+            auto ver = core::verify(problems::BinPackingProblem::objective(), greedy, oracle);
+            return state.record_evaluation(inst, greedy, oracle, ver,
+                [](const problems::BinPackingInstance& a, const problems::BinPackingInstance& b) {
+                    if (a.items.size() != b.items.size()) return a.items.size() < b.items.size();
+                    return a.bin_capacity < b.bin_capacity;
+                });
+        };
+
+        uint64_t exh_cap = 0, guided_cap = 0;
+        compute_stage_caps(exh_cap, guided_cap);
+
+        bool stop_all = false;
+        if (exh_cap > 0) {
+            state.current_budget = exh_cap;
+            bool finished_all = true;
+            for (int64_t cap = space.capacity_range.min; cap <= space.capacity_range.max && finished_all; ++cap) {
+                for (int64_t n = space.item_count.min; n <= space.item_count.max && finished_all; ++n) {
+                    std::vector<problems::BinItem> items(static_cast<size_t>(n));
+                    if (!stream_bin_packing_items(0, static_cast<size_t>(n), cap, space.size_range, items, eval_bp)) {
+                        finished_all = false;
+                    }
+                }
+            }
+            if (finished_all) {
+                state.exhausted_space = true;
+                stop_all = true;
+            } else if (state.early_stopped_any || state.time_limit_hit || config.strategy == SearchStrategy::EXHAUSTIVE) {
+                stop_all = true;
+            }
+        }
+
+        if (!stop_all && guided_cap > res.instances_evaluated) {
+            state.current_budget = guided_cap;
+            bool guided_done = false;
+            if (space.item_count.min <= 6 && space.item_count.max >= 6 &&
+                space.capacity_range.min <= 10 && space.capacity_range.max >= 10 &&
+                space.size_range.min <= 2 && space.size_range.max >= 5) {
+                problems::BinPackingInstance ffd_trap{
+                    10, {{1, 5}, {2, 4}, {3, 4}, {4, 3}, {5, 2}, {6, 2}}
+                };
+                if (!eval_bp(ffd_trap)) guided_done = true;
+            }
+            std::uniform_int_distribution<int64_t> dist_c(space.capacity_range.min, space.capacity_range.max);
+            std::uniform_int_distribution<int64_t> dist_n(space.item_count.min, space.item_count.max);
+            while (!guided_done && res.instances_evaluated < guided_cap) {
+                int64_t cap = dist_c(rng);
+                int64_t n = dist_n(rng);
+                int64_t lo_s = space.size_range.min;
+                int64_t hi_s = std::min(space.size_range.max, cap);
+                std::uniform_int_distribution<int64_t> dist_s(lo_s, std::max(lo_s, hi_s));
+                problems::BinPackingInstance inst{cap, {}};
+                for (int64_t i = 1; i <= n; ++i) {
+                    int64_t sz = (rng() % 3 == 0 && cap / 2 >= lo_s && cap / 2 <= hi_s)
+                        ? std::clamp<int64_t>(cap / 2 - 1 + static_cast<int64_t>(rng() % 3), lo_s, hi_s)
+                        : dist_s(rng);
+                    inst.items.push_back({i, sz});
+                }
+                if (!eval_bp(inst)) guided_done = true;
+            }
+            if (state.early_stopped_any || state.time_limit_hit) stop_all = true;
+        }
+
+        if (!stop_all && res.instances_evaluated < config.max_candidates) {
+            state.current_budget = config.max_candidates;
+            std::uniform_int_distribution<int64_t> dist_c(space.capacity_range.min, space.capacity_range.max);
+            std::uniform_int_distribution<int64_t> dist_n(space.item_count.min, space.item_count.max);
+            while (res.instances_evaluated < config.max_candidates) {
+                int64_t cap = dist_c(rng);
+                int64_t n = dist_n(rng);
+                int64_t hi_s = std::min(space.size_range.max, cap);
+                std::uniform_int_distribution<int64_t> dist_s(space.size_range.min, std::max(space.size_range.min, hi_s));
+                problems::BinPackingInstance inst{cap, {}};
+                for (int64_t i = 1; i <= n; ++i) {
+                    inst.items.push_back({i, dist_s(rng)});
+                }
+                if (!eval_bp(inst)) break;
             }
         }
     } else {
