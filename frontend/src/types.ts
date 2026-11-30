@@ -30,6 +30,9 @@ export type SearchMode = 'ANY' | 'SMALLEST' | 'WORST' | 'PROFILE';
 
 export type SearchStrategy = 'EXHAUSTIVE' | 'RANDOMIZED' | 'GUIDED' | 'HYBRID';
 
+/** @remarks RANDOMIZED_SAMPLE is kept as a deprecated backward-compat alias for SAMPLED. */
+export type SearchCoverage = 'EXHAUSTIVE' | 'PARTIAL' | 'SAMPLED' | 'RANDOMIZED_SAMPLE';
+
 // --- Problem Registry -----------------------------------------------------
 
 export interface StrategyInfo {
@@ -239,10 +242,13 @@ export interface EngineSearchResult {
   failure_rate: number;
   worst_gap: number;
   average_gap: number;
-  coverage: string;
+  coverage: SearchCoverage;
   coverage_ratio: number;
+  coverage_fraction?: number;
   elapsed_time_ms: number;
   estimated_space_size: number;
+  space_size?: number;
+  evaluated?: number;
   status_code: number;
   status_message: string;
   best_instance: Record<string, unknown> | null;

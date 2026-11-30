@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 #include "greedybreaker/serialization/json_adapters.hpp"
+#include "greedybreaker/search/search_result.hpp"
 
 using namespace greedybreaker::core;
+using namespace greedybreaker::search;
 
 TEST(SerializationTest, ObjectiveDirectionRoundtrip) {
     nlohmann::json j_min = ObjectiveDirection::MINIMIZE;
@@ -55,4 +57,39 @@ TEST(SerializationTest, VerificationResultRoundtrip) {
     EXPECT_EQ(deserialized.status, VerificationStatus::OPTIMALITY_FAILURE);
     EXPECT_TRUE(deserialized.is_counterexample);
     EXPECT_DOUBLE_EQ(deserialized.absolute_gap, 1.0);
+}
+
+TEST(SerializationTest, SearchResultLegacyCoverageAliasDeserializesToSampled) {
+    nlohmann::json legacy{
+        {"experiment_id", "exp_legacy"},
+        {"problem_type", "coin_change"},
+        {"strategy_id", "largest_first"},
+        {"oracle_id", "dp_exact"},
+        {"mode", "WORST"},
+        {"strategy", "RANDOMIZED"},
+        {"coverage", "RANDOMIZED_SAMPLE"},
+        {"estimated_space_size", 1000},
+        {"instances_evaluated", 250},
+        {"coverage_ratio", 0.25},
+        {"has_counterexample", false}
+    };
+    auto r = legacy.get<SearchResult>();
+    EXPECT_EQ(r.coverage, SearchCoverage::SAMPLED);
+    EXPECT_EQ(r.mode, SearchMode::WORST);
+    EXPECT_EQ(r.strategy, SearchStrategy::RANDOMIZED);
+    EXPECT_EQ(r.estimated_space_size, 1000ULL);
+    EXPECT_EQ(r.instances_evaluated, 250ULL);
+    EXPECT_DOUBLE_EQ(r.coverage_ratio, 0.25);
+
+    nlohmann::json modern{
+        {"coverage", "SAMPLED"},
+        {"space_size", 500},
+        {"evaluated", 100},
+        {"coverage_fraction", 0.2}
+    };
+    auto r2 = modern.get<SearchResult>();
+    EXPECT_EQ(r2.coverage, SearchCoverage::SAMPLED);
+    EXPECT_EQ(r2.estimated_space_size, 500ULL);
+    EXPECT_EQ(r2.instances_evaluated, 100ULL);
+    EXPECT_DOUBLE_EQ(r2.coverage_ratio, 0.2);
 }

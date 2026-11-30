@@ -190,7 +190,7 @@ public class ExperimentService {
             execution.setStatesEvaluated(sr.getBestGreedy().getMetrics().getStatesEvaluated());
         }
 
-        // Determine final experiment state
+        // Determine final experiment state accurately from engine outcome
         if (sr.isHasCounterexample()) {
             experiment.setStatus(ExperimentStatus.COMPLETED);
             execution.setStatus(ExperimentStatus.COMPLETED);
@@ -198,6 +198,18 @@ public class ExperimentService {
         } else if (sr.getStatusCode() == 2) { // SEARCH_INCOMPLETE
             experiment.setStatus(ExperimentStatus.SEARCH_INCOMPLETE);
             execution.setStatus(ExperimentStatus.SEARCH_INCOMPLETE);
+            execution.setHasCounterexample(false);
+        } else if (sr.getStatusCode() == 5) { // TIMED_OUT
+            experiment.setStatus(ExperimentStatus.TIMED_OUT);
+            execution.setStatus(ExperimentStatus.TIMED_OUT);
+            execution.setHasCounterexample(false);
+        } else if (sr.getStatusCode() == 4) { // INVALID_CONFIGURATION
+            experiment.setStatus(ExperimentStatus.INVALID);
+            execution.setStatus(ExperimentStatus.INVALID);
+            execution.setHasCounterexample(false);
+        } else if (sr.getStatusCode() == 3 || sr.getStatusCode() == 6) { // ORACLE_FAILURE / INTERNAL_ERROR
+            experiment.setStatus(ExperimentStatus.FAILED);
+            execution.setStatus(ExperimentStatus.FAILED);
             execution.setHasCounterexample(false);
         } else {
             experiment.setStatus(ExperimentStatus.NO_COUNTEREXAMPLE);

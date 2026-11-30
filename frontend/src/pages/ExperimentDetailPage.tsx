@@ -666,16 +666,24 @@ function EvidenceTab({
                     <td className="text-secondary text-sm">
                       {sr.coverage === 'EXHAUSTIVE'
                         ? 'Complete exhaustive enumeration'
-                        : 'Partial coverage — not all instances were evaluated'}
+                        : sr.coverage === 'SAMPLED' || sr.coverage === 'RANDOMIZED_SAMPLE'
+                          ? 'Sampled coverage — subset of bounded space sampled'
+                          : 'Partial coverage — bounded search stopped before completion'}
                     </td>
                   </tr>
                   <tr>
                     <td>Coverage Type</td>
-                    <td><span className={`badge ${sr.coverage === 'EXHAUSTIVE' ? 'badge-success' : 'badge-neutral'}`}>{sr.coverage}</span></td>
+                    <td>
+                      <span className={`badge ${sr.coverage === 'EXHAUSTIVE' ? 'badge-success' : 'badge-neutral'}`}>
+                        {sr.coverage === 'RANDOMIZED_SAMPLE' ? 'SAMPLED' : sr.coverage}
+                      </span>
+                    </td>
                     <td className="text-secondary text-sm">
                       {sr.coverage === 'EXHAUSTIVE'
                         ? 'All bounded candidates evaluated'
-                        : 'Partial: results are statistically indicative, not exhaustive'}
+                        : sr.coverage === 'SAMPLED' || sr.coverage === 'RANDOMIZED_SAMPLE'
+                          ? 'Sampled: results are statistically indicative, not exhaustive'
+                          : 'Partial: exhaustive search terminated early due to cap, early-stop, or timeout'}
                     </td>
                   </tr>
                   <tr>

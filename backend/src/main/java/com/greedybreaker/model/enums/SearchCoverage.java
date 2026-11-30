@@ -7,6 +7,8 @@ public enum SearchCoverage {
     EXHAUSTIVE("EXHAUSTIVE"),
     PARTIAL("PARTIAL"),
     SAMPLED("SAMPLED"),
+    /** @deprecated Kept for Hibernate/JPA deserialization of legacy stored rows; maps to {@link #SAMPLED} on JSON read. */
+    @Deprecated
     RANDOMIZED_SAMPLE("RANDOMIZED_SAMPLE");
 
     private final String value;
@@ -23,6 +25,9 @@ public enum SearchCoverage {
     @JsonCreator
     public static SearchCoverage fromString(String val) {
         if (val == null) return PARTIAL;
+        if ("RANDOMIZED_SAMPLE".equalsIgnoreCase(val.trim())) {
+            return SAMPLED;
+        }
         for (SearchCoverage c : values()) {
             if (c.value.equalsIgnoreCase(val) || c.name().equalsIgnoreCase(val)) {
                 return c;

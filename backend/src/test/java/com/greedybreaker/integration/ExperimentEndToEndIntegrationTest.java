@@ -5,8 +5,10 @@ import com.greedybreaker.dto.request.CreateExperimentRequest;
 import com.greedybreaker.dto.response.*;
 import com.greedybreaker.model.enums.ExperimentStatus;
 import com.greedybreaker.model.enums.ProblemType;
+import com.greedybreaker.model.enums.SearchCoverage;
 import com.greedybreaker.model.enums.SearchMode;
 import com.greedybreaker.model.enums.SearchStrategy;
+import com.greedybreaker.repository.ExperimentExecutionRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -17,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -29,6 +32,12 @@ class ExperimentEndToEndIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private ExperimentExecutionRepository executionRepository;
 
     @Test
     @Order(1)
@@ -249,5 +258,87 @@ class ExperimentEndToEndIntegrationTest {
         ResponseEntity<ErrorResponseDTO> response =
                 restTemplate.getForEntity("/api/v1/experiments/exp-non-existent-xyz", ErrorResponseDTO.class);
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    }
+
+    @Test
+    @Order(7)
+    @DisplayName("E2E: Capped exhaustive search returns SEARCH_INCOMPLETE and PARTIAL coverage with accurate metrics")
+    void testCappedExhaustiveReportsPartialCoverage() throws Exception {
+        CreateExperimentRequest req = new CreateExperimentRequest();
+        req.setName("Capped Exhaustive Test");
+        req.setProblemType(ProblemType.COIN_CHANGE);
+        req.setMode(SearchMode.PROFILE);
+        req.setStrategy(SearchStrategy.EXHAUSTIVE);
+        req.setMaxCandidates(2L);
+        req.setMaxTimeMs(5000L);
+        req.setSearchSpace(objectMapper.readTree("""
+            {
+                "denomination_count": { "min": 3, "max": 3 },
+                "denomination_range": { "min": 1, "max": 6 },
+                "target_range": { "min": 5, "max": 6 }
+            }
+        """));
+
+        ResponseEntity<ExperimentSummaryDTO> createRes =
+                restTemplate.postForEntity("/api/v1/experiments", req, ExperimentSummaryDTO.class);
+        assertEquals(HttpStatus.CREATED, createRes.getStatusCode());
+        String expId = createRes.getBody().getId();
+
+        ResponseEntity<ExecutionResultDTO> runRes =
+                restTemplate.postForEntity("/api/v1/experiments/" + expId + "/run", null, ExecutionResultDTO.class);
+        assertEquals(HttpStatus.OK, runRes.getStatusCode());
+        assertEquals(ExperimentStatus.SEARCH_INCOMPLETE, runRes.getBody().getStatus());
+        var sr = runRes.getBody().getSearchResult();
+        assertNotNull(sr);
+        assertEquals("PARTIAL", sr.getCoverage());
+        assertEquals(40L, sr.getSpaceSize());
+        assertEquals(2L, sr.getEvaluated());
+        assertEquals(2.0 / 40.0, sr.getCoverageFraction(), 1e-9);
+    }
+
+    @Test
+    @Order(8)
+    @SuppressWarnings("deprecation")
+    @DisplayName("E2E: Legacy DB row with RANDOMIZED_SAMPLE coverage still loads cleanly")
+    void testLegacyDatabaseCoverageRowDeserializes() throws Exception {
+        CreateExperimentRequest req = new CreateExperimentRequest();
+        req.setName("Legacy DB Coverage Row Test");
+        req.setProblemType(ProblemType.ACTIVITY_SELECTION);
+        req.setStrategyId("earliest_finish_time");
+        req.setMode(SearchMode.PROFILE);
+        req.setStrategy(SearchStrategy.RANDOMIZED);
+        req.setMaxCandidates(10L);
+        req.setSearchSpace(objectMapper.readTree("""
+            {
+                "activity_count": { "min": 3, "max": 4 },
+                "time_range": { "min": 0, "max": 10 },
+                "duration_range": { "min": 1, "max": 5 }
+            }
+        """));
+
+        String expId = restTemplate.postForEntity("/api/v1/experiments", req, ExperimentSummaryDTO.class)
+                .getBody().getId();
+        restTemplate.postForEntity("/api/v1/experiments/" + expId + "/run", null, ExecutionResultDTO.class);
+
+        int updated = jdbcTemplate.update(
+                "UPDATE experiment_executions SET coverage = 'RANDOMIZED_SAMPLE' WHERE experiment_id = ?",
+                expId);
+        assertEquals(1, updated);
+
+        var loadedExec = executionRepository.findFirstByExperimentIdOrderByStartedAtDesc(expId);
+        assertTrue(loadedExec.isPresent());
+        assertEquals(SearchCoverage.RANDOMIZED_SAMPLE, loadedExec.get().getCoverage());
+
+        ResponseEntity<ExecutionResultDTO> resultRes =
+                restTemplate.getForEntity("/api/v1/experiments/" + expId + "/result", ExecutionResultDTO.class);
+        assertEquals(HttpStatus.OK, resultRes.getStatusCode());
+        assertNotNull(resultRes.getBody());
+        assertNotNull(resultRes.getBody().getSearchResult());
+
+        ResponseEntity<ExperimentDetailDTO> detailRes =
+                restTemplate.getForEntity("/api/v1/experiments/" + expId, ExperimentDetailDTO.class);
+        assertEquals(HttpStatus.OK, detailRes.getStatusCode());
+        assertNotNull(detailRes.getBody());
+        assertEquals(10L, detailRes.getBody().getSummary().getInstancesEvaluated());
     }
 }

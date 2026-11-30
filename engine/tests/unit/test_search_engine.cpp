@@ -252,3 +252,66 @@ TEST(SearchEngineTest, GuidedAndHybridWorkAcrossAllFamilies) {
     EXPECT_EQ(h1.counterexamples_found, h2.counterexamples_found);
     EXPECT_EQ(h1.coverage, SearchCoverage::SAMPLED);
 }
+
+TEST(SearchEngineTest, CoverageCodePathsCapHitEarlyStopAndTimeout) {
+    // 1. Candidate cap hit on EXHAUSTIVE coin_change -> PARTIAL with exact space_size / evaluated / coverage_fraction
+    SearchConfig cfg_cap;
+    cfg_cap.problem_type = "coin_change";
+    cfg_cap.strategy_id = "largest_denomination_first";
+    cfg_cap.mode = SearchMode::PROFILE;
+    cfg_cap.strategy = SearchStrategy::EXHAUSTIVE;
+    cfg_cap.max_candidates = 10;
+    cfg_cap.max_time_ms = 5000;
+    CoinChangeSearchSpace cs_cap;
+    cs_cap.denomination_count = {3, 3};
+    cs_cap.denomination_range = {1, 6}; // C(6, 3) = 20 combos
+    cs_cap.target_range = {5, 6};       // x 2 targets = 40 total space
+    cfg_cap.search_space = cs_cap;
+
+    auto res_cap = SearchEngine::run(cfg_cap);
+    EXPECT_EQ(res_cap.status.code(), ErrorCode::SEARCH_INCOMPLETE);
+    EXPECT_EQ(res_cap.coverage, SearchCoverage::PARTIAL);
+    EXPECT_EQ(res_cap.estimated_space_size, 40ULL);
+    EXPECT_EQ(res_cap.instances_evaluated, 10ULL);
+    EXPECT_NEAR(res_cap.coverage_ratio, 10.0 / 40.0, 1e-12);
+
+    nlohmann::json j_cap = res_cap;
+    EXPECT_EQ(j_cap["coverage"], "PARTIAL");
+    EXPECT_EQ(j_cap["space_size"], 40ULL);
+    EXPECT_EQ(j_cap["evaluated"], 10ULL);
+    EXPECT_NEAR(j_cap["coverage_fraction"].get<double>(), 0.25, 1e-12);
+
+    // 2. Early stop (ANY mode) during EXHAUSTIVE before space completed -> PARTIAL
+    SearchConfig cfg_early = cfg_cap;
+    cfg_early.mode = SearchMode::ANY;
+    cfg_early.max_candidates = 100;
+    cs_cap.denomination_range = {1, 8}; // C(8,3)=56
+    cs_cap.target_range = {5, 12};      // x 8 = 448 total
+    cfg_early.search_space = cs_cap;
+
+    auto res_early = SearchEngine::run(cfg_early);
+    EXPECT_TRUE(res_early.has_counterexample);
+    EXPECT_EQ(res_early.status.code(), ErrorCode::SUCCESS);
+    EXPECT_EQ(res_early.coverage, SearchCoverage::PARTIAL);
+    EXPECT_LT(res_early.instances_evaluated, res_early.estimated_space_size);
+    EXPECT_NEAR(res_early.coverage_ratio,
+        static_cast<double>(res_early.instances_evaluated) / static_cast<double>(res_early.estimated_space_size),
+        1e-12);
+
+    // 3. Timeout on EXHAUSTIVE -> TIMED_OUT + PARTIAL; timeout on RANDOMIZED -> TIMED_OUT + SAMPLED
+    SearchConfig cfg_to_exh = cfg_cap;
+    cfg_to_exh.max_time_ms = 0;
+    auto res_to_exh = SearchEngine::run(cfg_to_exh);
+    EXPECT_EQ(res_to_exh.status.code(), ErrorCode::TIMED_OUT);
+    EXPECT_EQ(res_to_exh.coverage, SearchCoverage::PARTIAL);
+    EXPECT_EQ(res_to_exh.instances_evaluated, 0ULL);
+    EXPECT_DOUBLE_EQ(res_to_exh.coverage_ratio, 0.0);
+
+    SearchConfig cfg_to_rnd = cfg_cap;
+    cfg_to_rnd.strategy = SearchStrategy::RANDOMIZED;
+    cfg_to_rnd.max_time_ms = 0;
+    auto res_to_rnd = SearchEngine::run(cfg_to_rnd);
+    EXPECT_EQ(res_to_rnd.status.code(), ErrorCode::TIMED_OUT);
+    EXPECT_EQ(res_to_rnd.coverage, SearchCoverage::SAMPLED);
+    EXPECT_EQ(res_to_rnd.instances_evaluated, 0ULL);
+}

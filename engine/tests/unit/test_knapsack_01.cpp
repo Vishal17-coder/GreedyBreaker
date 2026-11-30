@@ -129,3 +129,32 @@ TEST(Knapsack01Test, DpMatchesBruteForceOver5000RandomInstances) {
         ASSERT_DOUBLE_EQ(dp.optimal_value, bf.optimal_value) << "Mismatch at iter " << iter;
     }
 }
+
+TEST(Knapsack01Test, FractionalWeightN22UsesExactScaledDpNotBruteForce) {
+    Knapsack01Instance inst;
+    inst.capacity = 25.5;
+    for (int i = 1; i <= 22; ++i) {
+        inst.items.push_back({i, 10.0 + i * 1.5, 0.25 * ((i % 7) + 1)});
+    }
+    auto dp = Knapsack01Problem::solve_exact_dp(inst);
+    EXPECT_EQ(dp.confidence, OracleConfidence::EXACT);
+    EXPECT_NE(dp.oracle_method.find("Scaled Exact DP"), std::string::npos);
+    EXPECT_DOUBLE_EQ(dp.optimal_value, 599.5);
+    EXPECT_LT(dp.metrics.states_evaluated, 10000ULL);
+}
+
+TEST(Knapsack01Test, NonScalableFractionalNOver16ReportsApproximationHonestly) {
+    Knapsack01Instance inst;
+    inst.capacity = 10.0;
+    for (int i = 1; i <= 18; ++i) {
+        // Prime-like decimal irrational approximation (not in kExactScaleCandidates)
+        inst.items.push_back({i, 10.0 + i, 0.314159265 + 0.01 * i});
+    }
+    auto res = Knapsack01Problem::solve_exact_dp(inst);
+    EXPECT_EQ(res.confidence, OracleConfidence::APPROXIMATION);
+    EXPECT_NE(res.oracle_method.find("Approximation"), std::string::npos);
+
+    auto g = Knapsack01Problem::solve_greedy(inst, "value_density_descending");
+    auto v = verify(Knapsack01Problem::objective(), g, res);
+    EXPECT_FALSE(v.is_counterexample);
+}

@@ -43,32 +43,55 @@ uint64_t CoinChangeSearchSpace::estimate_cardinality() const noexcept {
     return total_coin_combos * span_t;
 }
 
+constexpr uint64_t kCardinalityCap = 1'000'000'000'000ULL;
+
+static uint64_t safe_mul_cap(uint64_t a, uint64_t b) noexcept {
+    if (a == 0 || b == 0) return 0;
+    if (a >= kCardinalityCap || b >= kCardinalityCap || a > kCardinalityCap / b) {
+        return kCardinalityCap;
+    }
+    return a * b;
+}
+
+static uint64_t safe_add_cap(uint64_t a, uint64_t b) noexcept {
+    if (a >= kCardinalityCap || b >= kCardinalityCap || a > kCardinalityCap - b) {
+        return kCardinalityCap;
+    }
+    return a + b;
+}
+
+static uint64_t safe_pow_cap(uint64_t base, int64_t exp) noexcept {
+    if (exp <= 0) return 1;
+    if (base == 0) return 0;
+    uint64_t result = 1;
+    for (int64_t i = 0; i < exp; ++i) {
+        result = safe_mul_cap(result, base);
+        if (result >= kCardinalityCap) return kCardinalityCap;
+    }
+    return result;
+}
+
 uint64_t KnapsackSearchSpace::estimate_cardinality() const noexcept {
     uint64_t span_w = static_cast<uint64_t>(std::max(int64_t{0}, weight_range.span()));
     uint64_t span_v = static_cast<uint64_t>(std::max(int64_t{0}, value_range.span()));
     uint64_t span_c = static_cast<uint64_t>(std::max(int64_t{0}, capacity_range.span()));
-    uint64_t item_pairs = span_w * span_v;
+    uint64_t item_pairs = safe_mul_cap(span_w, span_v);
 
     uint64_t total_configs = 0;
     for (int64_t n = item_count.min; n <= item_count.max; ++n) {
-        // Approximate combinations of n items
-        double combos = std::pow(static_cast<double>(item_pairs), static_cast<double>(n));
-        if (combos > 1e12) return 1'000'000'000'000ULL;
-        total_configs += static_cast<uint64_t>(combos);
+        total_configs = safe_add_cap(total_configs, safe_pow_cap(item_pairs, n));
     }
-    return total_configs * span_c;
+    return safe_mul_cap(total_configs, span_c);
 }
 
 uint64_t ActivitySelectionSearchSpace::estimate_cardinality() const noexcept {
     uint64_t span_t = static_cast<uint64_t>(std::max(int64_t{0}, time_range.span()));
     uint64_t span_d = static_cast<uint64_t>(std::max(int64_t{0}, duration_range.span()));
-    uint64_t act_options = span_t * span_d;
+    uint64_t act_options = safe_mul_cap(span_t, span_d);
 
     uint64_t total = 0;
     for (int64_t n = activity_count.min; n <= activity_count.max; ++n) {
-        double combos = std::pow(static_cast<double>(act_options), static_cast<double>(n));
-        if (combos > 1e12) return 1'000'000'000'000ULL;
-        total += static_cast<uint64_t>(combos);
+        total = safe_add_cap(total, safe_pow_cap(act_options, n));
     }
     return total;
 }
@@ -77,9 +100,7 @@ uint64_t HuffmanCodingSearchSpace::estimate_cardinality() const noexcept {
     uint64_t span_f = static_cast<uint64_t>(std::max(int64_t{0}, frequency_range.span()));
     uint64_t total = 0;
     for (int64_t n = symbol_count.min; n <= symbol_count.max; ++n) {
-        double combos = std::pow(static_cast<double>(span_f), static_cast<double>(n));
-        if (combos > 1e12) return 1'000'000'000'000ULL;
-        total += static_cast<uint64_t>(combos);
+        total = safe_add_cap(total, safe_pow_cap(span_f, n));
     }
     return total;
 }

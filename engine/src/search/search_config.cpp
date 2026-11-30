@@ -4,6 +4,31 @@
 
 namespace greedybreaker::search {
 
+namespace {
+
+SearchMode parse_search_mode(const std::string& m) noexcept {
+    if (m == "SMALLEST") return SearchMode::SMALLEST;
+    if (m == "WORST") return SearchMode::WORST;
+    if (m == "PROFILE") return SearchMode::PROFILE;
+    return SearchMode::ANY;
+}
+
+SearchStrategy parse_search_strategy(const std::string& s) noexcept {
+    if (s == "RANDOMIZED") return SearchStrategy::RANDOMIZED;
+    if (s == "GUIDED") return SearchStrategy::GUIDED;
+    if (s == "HYBRID") return SearchStrategy::HYBRID;
+    return SearchStrategy::EXHAUSTIVE;
+}
+
+SearchCoverage parse_search_coverage(const std::string& cov) noexcept {
+    if (cov == "EXHAUSTIVE") return SearchCoverage::EXHAUSTIVE;
+    // RANDOMIZED_SAMPLE is preserved as a deprecated read alias for SAMPLED.
+    if (cov == "SAMPLED" || cov == "RANDOMIZED_SAMPLE") return SearchCoverage::SAMPLED;
+    return SearchCoverage::PARTIAL;
+}
+
+} // namespace
+
 void to_json(nlohmann::json& j, const SearchConfig& cfg) {
     j = nlohmann::json{
         {"experiment_id", cfg.experiment_id},
@@ -24,19 +49,8 @@ void from_json(const nlohmann::json& j, SearchConfig& cfg) {
     cfg.problem_type = j.value("problem_type", "coin_change");
     cfg.strategy_id = j.value("strategy_id", "default");
     cfg.oracle_id = j.value("oracle_id", "default");
-
-    std::string m = j.value("mode", "ANY");
-    if (m == "SMALLEST") cfg.mode = SearchMode::SMALLEST;
-    else if (m == "WORST") cfg.mode = SearchMode::WORST;
-    else if (m == "PROFILE") cfg.mode = SearchMode::PROFILE;
-    else cfg.mode = SearchMode::ANY;
-
-    std::string s = j.value("strategy", "EXHAUSTIVE");
-    if (s == "RANDOMIZED") cfg.strategy = SearchStrategy::RANDOMIZED;
-    else if (s == "GUIDED") cfg.strategy = SearchStrategy::GUIDED;
-    else if (s == "HYBRID") cfg.strategy = SearchStrategy::HYBRID;
-    else cfg.strategy = SearchStrategy::EXHAUSTIVE;
-
+    cfg.mode = parse_search_mode(j.value("mode", "ANY"));
+    cfg.strategy = parse_search_strategy(j.value("strategy", "EXHAUSTIVE"));
     cfg.random_seed = j.value("random_seed", uint64_t{42});
     cfg.max_candidates = j.value("max_candidates", uint64_t{10'000});
     cfg.max_time_ms = j.value("max_time_ms", uint64_t{5'000});
@@ -83,14 +97,23 @@ void from_json(const nlohmann::json& j, SearchResult& r) {
     r.problem_type = j.value("problem_type", "");
     r.strategy_id = j.value("strategy_id", "");
     r.oracle_id = j.value("oracle_id", "");
-    r.estimated_space_size = j.value("estimated_space_size", uint64_t{0});
-    r.instances_evaluated = j.value("instances_evaluated", uint64_t{0});
+    r.mode = parse_search_mode(j.value("mode", "ANY"));
+    r.strategy = parse_search_strategy(j.value("strategy", "EXHAUSTIVE"));
+    r.coverage = parse_search_coverage(j.value("coverage", "PARTIAL"));
+    r.estimated_space_size = j.contains("estimated_space_size")
+        ? j.value("estimated_space_size", uint64_t{0})
+        : j.value("space_size", uint64_t{0});
+    r.instances_evaluated = j.contains("instances_evaluated")
+        ? j.value("instances_evaluated", uint64_t{0})
+        : j.value("evaluated", uint64_t{0});
     r.counterexamples_found = j.value("counterexamples_found", uint64_t{0});
     r.failure_rate = j.value("failure_rate", 0.0);
     r.average_gap = j.value("average_gap", 0.0);
     r.worst_gap = j.value("worst_gap", 0.0);
     r.elapsed_time_ms = j.value("elapsed_time_ms", 0.0);
-    r.coverage_ratio = j.value("coverage_ratio", 0.0);
+    r.coverage_ratio = j.contains("coverage_ratio")
+        ? j.value("coverage_ratio", 0.0)
+        : j.value("coverage_fraction", 0.0);
     r.has_counterexample = j.value("has_counterexample", false);
     if (r.has_counterexample) {
         if (j.contains("best_instance")) r.best_instance = j.at("best_instance");

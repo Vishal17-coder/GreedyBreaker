@@ -80,7 +80,7 @@ struct SearchRunState {
 
     bool can_continue() {
         auto now = std::chrono::steady_clock::now();
-        if (std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count() >
+        if (std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count() >=
             static_cast<int64_t>(config.max_time_ms)) {
             time_limit_hit = true;
             return false;
