@@ -1,6 +1,8 @@
 package com.greedybreaker.chat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.greedybreaker.config.ChatProperties;
+import com.greedybreaker.dto.response.ChatStatusDTO;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,19 +33,32 @@ public class ChatService {
     private final RestClient client = RestClient.builder()
             .baseUrl("https://generativelanguage.googleapis.com/v1beta")
             .build();
+    private final ChatProperties chatProperties;
     private final String apiKey;
     private final String model;
 
-    public ChatService(@Value("${gemini.api-key:}") String apiKey,
+    public ChatService(ChatProperties chatProperties,
+                       @Value("${gemini.api-key:}") String apiKey,
                        @Value("${gemini.model}") String model) {
+        this.chatProperties = chatProperties;
         this.apiKey = apiKey;
         this.model = model;
     }
 
+    public ChatStatusDTO getStatus() {
+        boolean configured = "mock".equalsIgnoreCase(chatProperties.getProvider())
+                || (apiKey != null && !apiKey.isBlank());
+        return new ChatStatusDTO(chatProperties.isEnabled(), configured);
+    }
+
     public String reply(ChatController.ChatRequest req) {
+        if (!chatProperties.isEnabled()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI explanations are disabled.");
+        }
         if (apiKey == null || apiKey.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Chat is not configured. Set the GEMINI_API_KEY environment variable and restart the backend.");
+                    "AI provider is not configured.");
         }
         if (req.messages() == null || req.messages().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No messages provided.");

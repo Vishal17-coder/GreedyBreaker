@@ -1,8 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
+import { chatApi } from '../api';
 
 type Msg = { role: 'user' | 'assistant'; text: string };
 
 export default function ChatWidget({ context }: { context?: string }) {
+  const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([
     { role: 'assistant', text: 'Hi! Ask me how to run an experiment, what a result means, or how to fix an error.' },
@@ -11,7 +13,17 @@ export default function ChatWidget({ context }: { context?: string }) {
   const [loading, setLoading] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    let active = true;
+    chatApi.getStatus()
+      .then((s) => { if (active) setEnabled(Boolean(s?.enabled)); })
+      .catch(() => { if (active) setEnabled(false); });
+    return () => { active = false; };
+  }, []);
+
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, open]);
+
+  if (!enabled) return null;
 
   async function send() {
     const text = input.trim();

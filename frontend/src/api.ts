@@ -19,6 +19,7 @@ import type {
   ApiError,
   ExperimentStatus,
   ProblemType,
+  ChatStatus,
 } from './types';
 
 const BASE_URL = '/api/v1';
@@ -126,6 +127,11 @@ export const experimentsApi = {
     const qs = q.toString();
     return get(`/experiments${qs ? `?${qs}` : ''}`);
   },
+};
+
+export const chatApi = {
+  /** GET /api/v1/chat/status */
+  getStatus: (): Promise<ChatStatus> => get('/chat/status'),
 };
 
 // --- Error helpers --------------------------------------------------------

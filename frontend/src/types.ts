@@ -338,6 +338,13 @@ export interface ApiError {
   timestamp?: string;
 }
 
+// --- Explanations & Chat --------------------------------------------------
+
+export interface ChatStatus {
+  enabled: boolean;
+  providerConfigured: boolean;
+}
+
 // --- UI Helpers -----------------------------------------------------------
 
 /** Whether an experiment status is in a terminal (final) state */
