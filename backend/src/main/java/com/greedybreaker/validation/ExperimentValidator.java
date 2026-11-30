@@ -7,6 +7,8 @@ import com.greedybreaker.dto.response.ValidationResultDTO;
 import com.greedybreaker.model.enums.ExperimentStatus;
 import com.greedybreaker.model.enums.ProblemType;
 import com.greedybreaker.model.enums.SearchStrategy;
+import com.greedybreaker.service.ProblemRegistryService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -16,9 +18,16 @@ import java.util.List;
 public class ExperimentValidator {
 
     private final EngineProperties engineProperties;
+    private final ProblemRegistryService problemRegistryService;
 
     public ExperimentValidator(EngineProperties engineProperties) {
+        this(engineProperties, new ProblemRegistryService());
+    }
+
+    @Autowired
+    public ExperimentValidator(EngineProperties engineProperties, ProblemRegistryService problemRegistryService) {
         this.engineProperties = engineProperties;
+        this.problemRegistryService = problemRegistryService;
     }
 
     public ValidationResultDTO validate(CreateExperimentRequest request, String experimentId) {
@@ -51,6 +60,27 @@ public class ExperimentValidator {
                     "Max duration exceeds system maximum ceiling of " + engineProperties.getMaxDurationLimitMs() + " ms"
             ));
         }
+
+        // 1.5 Validate strategy_id and oracle_id against registry (allowing "default")
+        problemRegistryService.findProblemById(request.getProblemType().getId()).ifPresent(meta -> {
+            String sid = request.getStrategyId();
+            if (sid != null && !sid.equals("default")) {
+                boolean validStrat = meta.getStrategies().stream().anyMatch(s -> s.getId().equals(sid));
+                if (!validStrat) {
+                    errors.add(new ValidationResultDTO.ValidationErrorItem(
+                            "strategy_id", sid, "Unsupported strategy_id for " + meta.getId()));
+                }
+            }
+            String oid = request.getOracleId();
+            if (oid != null && !oid.equals("default") &&
+                    !(meta.getId().equals("huffman_coding") && oid.equals("priority_queue_exact"))) {
+                boolean validOracle = meta.getOracles().stream().anyMatch(o -> o.getId().equals(oid));
+                if (!validOracle) {
+                    errors.add(new ValidationResultDTO.ValidationErrorItem(
+                            "oracle_id", oid, "Unsupported oracle_id for " + meta.getId()));
+                }
+            }
+        });
 
         // 2. Search Space Structure & Range Checks
         JsonNode space = request.getSearchSpace();
@@ -107,7 +137,7 @@ public class ExperimentValidator {
                 validateRange(space, "duration_range", errors, 1, 100_000);
             }
             case HUFFMAN_CODING -> {
-                validateRange(space, "symbol_count", errors, 2, 50);
+                validateRange(space, "symbol_count", errors, 2, 14);
                 validateRange(space, "frequency_range", errors, 1, 100_000);
             }
         }
@@ -195,13 +225,15 @@ public class ExperimentValidator {
     }
 
     private static long nCr(long n, long r) {
+        final long CAP = 1_000_000_000_000L;
         if (r > n) return 0;
         if (r == 0 || r == n) return 1;
         if (r > n / 2) r = n - r;
-        long res = 1;
+        double res = 1.0;
         for (long i = 1; i <= r; ++i) {
-            res = res * (n - i + 1) / i;
+            res = res * (double) (n - i + 1) / (double) i;
+            if (res >= CAP) return CAP;
         }
-        return res;
+        return (long) Math.round(res);
     }
 }

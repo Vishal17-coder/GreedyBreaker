@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 public enum SearchCoverage {
     EXHAUSTIVE("EXHAUSTIVE"),
     PARTIAL("PARTIAL"),
+    SAMPLED("SAMPLED"),
     RANDOMIZED_SAMPLE("RANDOMIZED_SAMPLE");
 
     private final String value;

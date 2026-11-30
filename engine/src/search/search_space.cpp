@@ -5,26 +5,41 @@
 namespace greedybreaker::search {
 
 static uint64_t nCr(uint64_t n, uint64_t r) {
+    constexpr uint64_t kCap = 1'000'000'000'000ULL;
     if (r > n) return 0;
     if (r == 0 || r == n) return 1;
     if (r > n / 2) r = n - r;
     uint64_t res = 1;
     for (uint64_t i = 1; i <= r; ++i) {
-        res = res * (n - i + 1) / i;
+        if (res > kCap / (n - i + 1) * i) {
+            return kCap;
+        }
+        // Safe step multiply-divide via long double check to prevent uint64_t overflow
+        long double next = (static_cast<long double>(res) * static_cast<long double>(n - i + 1)) / static_cast<long double>(i);
+        if (next >= static_cast<long double>(kCap)) return kCap;
+        res = static_cast<uint64_t>(next + 0.5L);
     }
     return res;
 }
 
 uint64_t CoinChangeSearchSpace::estimate_cardinality() const noexcept {
+    constexpr uint64_t kCap = 1'000'000'000'000ULL;
     uint64_t span_d = static_cast<uint64_t>(std::max(int64_t{0}, denomination_range.span()));
     uint64_t span_t = static_cast<uint64_t>(std::max(int64_t{0}, target_range.span()));
     uint64_t total_coin_combos = 0;
 
     for (int64_t k = denomination_count.min; k <= denomination_count.max; ++k) {
         if (k > 0 && span_d >= static_cast<uint64_t>(k)) {
-            total_coin_combos += nCr(span_d, static_cast<uint64_t>(k));
+            uint64_t c = nCr(span_d, static_cast<uint64_t>(k));
+            if (total_coin_combos + c >= kCap) {
+                total_coin_combos = kCap;
+                break;
+            }
+            total_coin_combos += c;
         }
     }
+    if (span_t == 0 || total_coin_combos == 0) return 0;
+    if (total_coin_combos > kCap / span_t) return kCap;
     return total_coin_combos * span_t;
 }
 

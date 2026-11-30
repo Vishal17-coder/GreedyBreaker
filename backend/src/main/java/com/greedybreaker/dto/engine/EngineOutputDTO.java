@@ -55,10 +55,16 @@ public class EngineOutputDTO {
         private String coverage;
         @JsonProperty("coverage_ratio")
         private double coverageRatio;
+        @JsonProperty("coverage_fraction")
+        private Double coverageFraction;
         @JsonProperty("elapsed_time_ms")
         private double elapsedTimeMs;
         @JsonProperty("estimated_space_size")
         private long estimatedSpaceSize;
+        @JsonProperty("space_size")
+        private Long spaceSize;
+        @JsonProperty("evaluated")
+        private Long evaluated;
         @JsonProperty("status_code")
         private int statusCode;
         @JsonProperty("status_message")
@@ -103,10 +109,16 @@ public class EngineOutputDTO {
         public void setCoverage(String coverage) { this.coverage = coverage; }
         public double getCoverageRatio() { return coverageRatio; }
         public void setCoverageRatio(double coverageRatio) { this.coverageRatio = coverageRatio; }
+        public Double getCoverageFraction() { return coverageFraction; }
+        public void setCoverageFraction(Double coverageFraction) { this.coverageFraction = coverageFraction; }
         public double getElapsedTimeMs() { return elapsedTimeMs; }
         public void setElapsedTimeMs(double elapsedTimeMs) { this.elapsedTimeMs = elapsedTimeMs; }
         public long getEstimatedSpaceSize() { return estimatedSpaceSize; }
         public void setEstimatedSpaceSize(long estimatedSpaceSize) { this.estimatedSpaceSize = estimatedSpaceSize; }
+        public Long getSpaceSize() { return spaceSize; }
+        public void setSpaceSize(Long spaceSize) { this.spaceSize = spaceSize; }
+        public Long getEvaluated() { return evaluated; }
+        public void setEvaluated(Long evaluated) { this.evaluated = evaluated; }
         public int getStatusCode() { return statusCode; }
         public void setStatusCode(int statusCode) { this.statusCode = statusCode; }
         public String getStatusMessage() { return statusMessage; }

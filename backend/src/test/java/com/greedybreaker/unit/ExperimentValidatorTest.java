@@ -106,4 +106,26 @@ class ExperimentValidatorTest {
         assertFalse(res.isValid());
         assertTrue(res.getValidationErrors().stream().anyMatch(e -> e.getField().equals("search_space")));
     }
+
+    @Test
+    @DisplayName("Huffman symbol_count above 14 and unknown strategy/oracle are rejected")
+    void testHuffmanCapAndUnknownStrategyOracleRejected() throws Exception {
+        CreateExperimentRequest req = new CreateExperimentRequest();
+        req.setName("Huffman Limit");
+        req.setProblemType(ProblemType.HUFFMAN_CODING);
+        req.setStrategyId("bogus_strategy");
+        req.setOracleId("bogus_oracle");
+        req.setSearchSpace(objectMapper.readTree("""
+            {
+                "symbol_count": { "min": 4, "max": 15 },
+                "frequency_range": { "min": 1, "max": 100 }
+            }
+        """));
+
+        ValidationResultDTO res = validator.validate(req, "exp-5");
+        assertFalse(res.isValid());
+        assertTrue(res.getValidationErrors().stream().anyMatch(e -> e.getField().equals("strategy_id")));
+        assertTrue(res.getValidationErrors().stream().anyMatch(e -> e.getField().equals("oracle_id")));
+        assertTrue(res.getValidationErrors().stream().anyMatch(e -> e.getField().equals("symbol_count.max")));
+    }
 }

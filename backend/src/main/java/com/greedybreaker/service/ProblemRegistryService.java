@@ -58,10 +58,12 @@ public class ProblemRegistryService {
                 "MAXIMIZE",
                 List.of(
                         new ProblemMetadataDTO.StrategyInfo("earliest_finish_time", "Earliest Finish Time (Optimal Heuristic)", true),
-                        new ProblemMetadataDTO.StrategyInfo("shortest_interval", "Shortest Interval Duration (Breakable Heuristic)", false)
+                        new ProblemMetadataDTO.StrategyInfo("shortest_interval", "Shortest Interval Duration (Breakable Heuristic)", false),
+                        new ProblemMetadataDTO.StrategyInfo("earliest_start_time", "Earliest Start Time (Breakable Heuristic)", false)
                 ),
                 List.of(
-                        new ProblemMetadataDTO.OracleInfo("dp_exact", "Interval Scheduling DP O(N^2)", "EXACT", true)
+                        new ProblemMetadataDTO.OracleInfo("dp_exact", "Interval Scheduling DP O(N log N)", "EXACT", true),
+                        new ProblemMetadataDTO.OracleInfo("exhaustive_exact", "Exhaustive Compatibility Search O(2^N)", "EXACT", false)
                 )
         ));
 
@@ -73,10 +75,11 @@ public class ProblemRegistryService {
                 "MAXIMIZE",
                 List.of(
                         new ProblemMetadataDTO.StrategyInfo("value_density_descending", "Value Density Descending (Optimal Heuristic)", true),
+                        new ProblemMetadataDTO.StrategyInfo("max_value_first", "Max Value First (Breakable Heuristic)", false),
                         new ProblemMetadataDTO.StrategyInfo("min_weight_first", "Min Weight First (Breakable Heuristic)", false)
                 ),
                 List.of(
-                        new ProblemMetadataDTO.OracleInfo("continuous_lp_exact", "Continuous Linear Programming Relaxation Optimum", "EXACT", true)
+                        new ProblemMetadataDTO.OracleInfo("continuous_lp_exact", "Weighted-Median Lagrangian + LP Duality O(N)", "EXACT", true)
                 )
         ));
 
@@ -91,7 +94,7 @@ public class ProblemRegistryService {
                         new ProblemMetadataDTO.StrategyInfo("shannon_fano", "Shannon-Fano Top-Down Cumulative Split (Breakable Heuristic)", false)
                 ),
                 List.of(
-                        new ProblemMetadataDTO.OracleInfo("priority_queue_exact", "Optimal Prefix Tree Ground Truth", "EXACT", true)
+                        new ProblemMetadataDTO.OracleInfo("subset_dp_exact", "Exact Minimum-Cost Prefix Tree Subset DP O(3^N), N <= 14", "EXACT", true)
                 )
         ));
     }

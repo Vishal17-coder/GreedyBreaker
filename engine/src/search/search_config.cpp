@@ -57,13 +57,16 @@ void to_json(nlohmann::json& j, const SearchResult& r) {
         {"strategy", std::string(to_string(r.strategy))},
         {"coverage", std::string(to_string(r.coverage))},
         {"estimated_space_size", r.estimated_space_size},
+        {"space_size", r.estimated_space_size},
         {"instances_evaluated", r.instances_evaluated},
+        {"evaluated", r.instances_evaluated},
         {"counterexamples_found", r.counterexamples_found},
         {"failure_rate", r.failure_rate},
         {"average_gap", r.average_gap},
         {"worst_gap", r.worst_gap},
         {"elapsed_time_ms", r.elapsed_time_ms},
         {"coverage_ratio", r.coverage_ratio},
+        {"coverage_fraction", r.coverage_ratio},
         {"has_counterexample", r.has_counterexample},
         {"reproducibility_token", r.reproducibility_token}
     };

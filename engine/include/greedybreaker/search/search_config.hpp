@@ -44,14 +44,14 @@ enum class SearchStrategy : uint8_t {
 enum class SearchCoverage : uint8_t {
     EXHAUSTIVE = 0,
     PARTIAL = 1,
-    RANDOMIZED_SAMPLE = 2
+    SAMPLED = 2
 };
 
 [[nodiscard]] constexpr std::string_view to_string(SearchCoverage cov) noexcept {
     switch (cov) {
         case SearchCoverage::EXHAUSTIVE: return "EXHAUSTIVE";
         case SearchCoverage::PARTIAL: return "PARTIAL";
-        case SearchCoverage::RANDOMIZED_SAMPLE: return "RANDOMIZED_SAMPLE";
+        case SearchCoverage::SAMPLED: return "SAMPLED";
     }
     return "UNKNOWN";
 }
