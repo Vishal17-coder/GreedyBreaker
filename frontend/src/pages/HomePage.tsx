@@ -233,6 +233,21 @@ export function HomePage() {
                 </Link>
               </CardBody>
             </Card>
+
+            <Card>
+              <CardHeader>
+                <h3>7. Failure Atlas &amp; Witness Exports</h3>
+                <span className="badge badge-neutral">JSON / LaTeX / C++</span>
+              </CardHeader>
+              <CardBody>
+                <p className="text-secondary text-sm mb-4">
+                  Explore canonical failure traps across all 7 families with permalinks and export minimal witnesses to LaTeX or GoogleTest.
+                </p>
+                <Link to="/atlas" className="btn btn-secondary btn-sm">
+                  Browse Atlas →
+                </Link>
+              </CardBody>
+            </Card>
           </div>
         </section>
 

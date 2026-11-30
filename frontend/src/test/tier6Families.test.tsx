@@ -22,10 +22,10 @@ describe('Tier 6 NewExperimentPage problem family wizard support', () => {
               description: 'Minimum subset cover',
               objective: 'MINIMIZE',
               strategies: [
-                { id: 'max_newly_covered', name: 'Max Newly Covered Elements', is_default: true },
+                { id: 'max_newly_covered', name: 'Max Newly Covered Elements', default: true },
               ],
               oracles: [
-                { id: 'subset_dp_exact', name: 'Universe Bitmask Shortest-Path BFS', confidence: 'EXACT', is_default: true },
+                { id: 'subset_dp_exact', name: 'Universe Bitmask Shortest-Path BFS', confidence: 'EXACT', default: true },
               ],
             },
             {
@@ -34,11 +34,11 @@ describe('Tier 6 NewExperimentPage problem family wizard support', () => {
               description: 'Minimum bins',
               objective: 'MINIMIZE',
               strategies: [
-                { id: 'first_fit_decreasing', name: 'First Fit Decreasing (FFD)', is_default: true },
-                { id: 'best_fit_decreasing', name: 'Best Fit Decreasing (BFD)', is_default: false },
+                { id: 'first_fit_decreasing', name: 'First Fit Decreasing (FFD)', default: true },
+                { id: 'best_fit_decreasing', name: 'Best Fit Decreasing (BFD)', default: false },
               ],
               oracles: [
-                { id: 'held_karp_exact', name: 'Exact Subset DP', confidence: 'EXACT', is_default: true },
+                { id: 'held_karp_exact', name: 'Exact Subset DP', confidence: 'EXACT', default: true },
               ],
             },
           ],

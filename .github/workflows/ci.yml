@@ -1,0 +1,68 @@
+name: GreedyBreaker CI
+
+on:
+  push:
+    branches: [main, extraordinary-v3]
+  pull_request:
+
+jobs:
+  engine:
+    name: C++20 Engine (CMake + Ninja + CTest)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
+      - name: Configure and build engine
+        run: cmake -S engine -B engine/build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build engine/build-ci -j
+      - name: Run CTest suite
+        run: ctest --test-dir engine/build-ci --output-on-failure
+      - name: Upload compiled engine binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: greedybreaker-cli-linux
+          path: engine/build-ci/bin/greedybreaker_cli
+
+  backend:
+    name: Spring Boot 3 Backend (Java 21 + Maven)
+    needs: engine
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Download engine binary
+        uses: actions/download-artifact@v4
+        with:
+          name: greedybreaker-cli-linux
+          path: engine/build-ci/bin
+      - name: Make engine executable and run Maven suite (chat disabled)
+        env:
+          GREEDYBREAKER_ENGINE_PATH: ${{ github.workspace }}/engine/build-ci/bin/greedybreaker_cli
+          GREEDYBREAKER_CHAT_ENABLED: 'false'
+        run: |
+          chmod +x engine/build-ci/bin/greedybreaker_cli
+          cd backend
+          chmod +x mvnw
+          ./mvnw -B test
+
+  frontend:
+    name: React Frontend (oxlint + Vitest + TypeScript + Vite)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Lint, test, typecheck, and build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm test -- --run
+          npm run build

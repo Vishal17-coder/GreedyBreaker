@@ -166,3 +166,17 @@ vite build: 43 modules transformed, built in 926ms
   - Frontend `oxlint`: `Found 0 warnings and 0 errors.` (33 files)
   - Frontend `vitest --run`: `Test Files  7 passed (7)`, `Tests  22 passed (22)`
   - Frontend `tsc -b && vite build`: `built in 626ms` (`45 modules transformed`)
+
+## Tier 7 — CI Workflow, Minimal Witness Exporters & Failure Atlas (Verified)
+
+- **Deliverables:**
+  - `.github/workflows/ci.yml`: GitHub Actions 3-job workflow (`engine` CMake+Ninja+CTest, `backend` JDK 21 `./mvnw -B test` with `GREEDYBREAKER_CHAT_ENABLED=false`, `frontend` Node 22 lint/test/build). **Note:** Authored locally to match verified Docker scripts; not yet triggered on GitHub Actions servers.
+  - Witness Exporters (`frontend/src/utils/counterexampleExport.ts`, `ExperimentDetailPage.tsx`): added copyable and downloadable `JSON Witness`, `LaTeX Figure`, and `GoogleTest Regression` (`ForensicAnalyzer::analyze_instance`) tabs inside `CounterexampleTab` + `?tab=` URL query support on `ExperimentDetailPage`.
+  - Failure Atlas (`frontend/src/pages/FailureAtlasPage.tsx`, `/atlas`, `Navigation.tsx`, `HomePage.tsx`, `NewExperimentPage.tsx`): curated atlas spanning all 7 problem families (`FAILURE`, `APPROX`, `OPTIMAL`), live counterexample database list, URL permalink filters (`?family=&category=`), and 1-click guided launcher (`/experiments/new?problem=&strategy=`). Added 3 Vitest tests in `frontend/src/test/tier7AtlasExport.test.tsx`.
+- **Skipped Stretch Items (explicitly logged):** Custom Whitelist Expression DSL and additional Weighted Interval Scheduling / TSP problem families (left out per priority cutoff; logged in `docs/DEVIATIONS.md`).
+- **Real Command Output (`powershell -ExecutionPolicy Bypass -File scripts\test-linux.ps1`):**
+  - Engine CTest: `79/79 passed`
+  - Backend `mvn test`: `Tests run: 52, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`)
+  - Frontend `oxlint`: `Found 0 warnings and 0 errors.` (36 files)
+  - Frontend `vitest --run`: `Test Files  8 passed (8)`, `Tests  25 passed (25)`
+  - Frontend `tsc -b && vite build`: `built in 1.19s` (`47 modules transformed`)

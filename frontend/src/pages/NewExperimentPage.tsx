@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { experimentsApi, problemsApi, getErrorMessage } from '../api';
 import type {
   ProblemMetadata,
@@ -114,19 +114,36 @@ function getSpaceFields(problemType: ProblemType): Array<{ key: string; label: s
   }
 }
 
+const VALID_PROBLEM_TYPES: ReadonlySet<string> = new Set([
+  'coin_change',
+  'knapsack_01',
+  'activity_selection',
+  'fractional_knapsack',
+  'huffman_coding',
+  'set_cover',
+  'bin_packing',
+]);
+
 export function NewExperimentPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { pushToast } = useToast();
+
+  const urlProblem = searchParams.get('problem');
+  const initialProblem: ProblemType =
+    urlProblem && VALID_PROBLEM_TYPES.has(urlProblem) ? (urlProblem as ProblemType) : 'coin_change';
+  const urlStrategy = searchParams.get('strategy');
+
   const [step, setStep] = useState<Step>(1);
   const [problems, setProblems] = useState<ProblemMetadata[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const [problemType, setProblemType] = useState<ProblemType>('coin_change');
-  const [strategyId, setStrategyId] = useState('largest_denomination_first');
+  const [problemType, setProblemType] = useState<ProblemType>(initialProblem);
+  const [strategyId, setStrategyId] = useState(urlStrategy || 'largest_denomination_first');
   const [oracleId, setOracleId] = useState('dp_exact');
   const [searchSpace, setSearchSpace] = useState<Record<string, { min: number; max: number }>>(
-    defaultSearchSpace('coin_change')
+    defaultSearchSpace(initialProblem)
   );
 
   const [mode, setMode] = useState<SearchMode>('ANY');
@@ -151,12 +168,25 @@ export function NewExperimentPage() {
 
   useEffect(() => {
     let active = true;
+    const targetProblem: ProblemType =
+      urlProblem && VALID_PROBLEM_TYPES.has(urlProblem) ? (urlProblem as ProblemType) : 'coin_change';
     problemsApi.list()
-      .then(data => { if (active) setProblems(data); })
+      .then(data => {
+        if (!active) return;
+        setProblems(data);
+        const match = data.find(p => p.id === targetProblem);
+        if (match) {
+          const matchedStrat = match.strategies.find(s => s.id === urlStrategy);
+          const defStrat = matchedStrat ?? match.strategies.find(s => s.default) ?? match.strategies[0];
+          const defOrac = match.oracles.find(o => o.default) ?? match.oracles[0];
+          if (defStrat) setStrategyId(defStrat.id);
+          if (defOrac) setOracleId(defOrac.id);
+        }
+      })
       .catch(e => { if (active) setError(getErrorMessage(e)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [urlProblem, urlStrategy]);
 
   const handleSelectProblem = useCallback((id: ProblemType, defStrategy: string, defOracle: string) => {
     setProblemType(id);

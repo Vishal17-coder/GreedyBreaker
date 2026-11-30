@@ -1,6 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { experimentsApi, getErrorMessage } from '../api';
+import {
+  buildCounterexampleGoogleTestExport,
+  buildCounterexampleJsonExport,
+  buildCounterexampleLatexExport,
+} from '../utils/counterexampleExport';
 import type {
   ExperimentDetail,
   ExperimentStatus,
@@ -305,19 +310,38 @@ function OverviewTab({
   );
 }
 
+function downloadTextFile(filename: string, content: string) {
+  try {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  } catch {
+    // Fallback gracefully in restricted environments
+  }
+}
+
 function CounterexampleTab({
+  experiment,
   cx,
   status,
   executionResult,
   onRetry,
   retrying,
 }: {
+  experiment: ExperimentDetail;
   cx: CounterexampleDTO | null;
   status: string;
   executionResult: ExecutionResult | null;
   onRetry: () => void;
   retrying: boolean;
 }) {
+  const [exportFormat, setExportFormat] = useState<'json' | 'latex' | 'gtest'>('json');
   if (status === 'NO_COUNTEREXAMPLE') {
     return (
       <EmptyState
@@ -406,7 +430,7 @@ function CounterexampleTab({
       )}
 
       {cx.reduction_steps > 0 && (
-        <Card>
+        <Card className="mb-6">
           <CardHeader><h2>Delta-Reduction Minimization Record</h2></CardHeader>
           <CardBody>
             <div className="solution-grid">
@@ -422,6 +446,49 @@ function CounterexampleTab({
           </CardBody>
         </Card>
       )}
+
+      {(() => {
+        const exportCode =
+          exportFormat === 'json'
+            ? buildCounterexampleJsonExport(experiment, cx)
+            : exportFormat === 'latex'
+              ? buildCounterexampleLatexExport(experiment, cx)
+              : buildCounterexampleGoogleTestExport(experiment, cx);
+        const ext = exportFormat === 'json' ? 'json' : exportFormat === 'latex' ? 'tex' : 'cpp';
+        const fname = `${experiment.id}-witness.${ext}`;
+        return (
+          <Card>
+            <CardHeader>
+              <h2>Export Minimal Witness</h2>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => downloadTextFile(fname, exportCode)}
+              >
+                Download .{ext}
+              </button>
+            </CardHeader>
+            <CardBody>
+              <Tabs
+                ariaLabel="Witness export format"
+                activeTab={exportFormat}
+                onChange={setExportFormat}
+                tabs={[
+                  { id: 'json', label: 'JSON Witness' },
+                  { id: 'latex', label: 'LaTeX Figure' },
+                  { id: 'gtest', label: 'GoogleTest Regression' },
+                ]}
+              />
+              <div className="mt-4">
+                <CodeBlock
+                  label={`Exported ${exportFormat.toUpperCase()} (${fname})`}
+                  code={exportCode}
+                />
+              </div>
+            </CardBody>
+          </Card>
+        );
+      })()}
     </div>
   );
 }
@@ -710,7 +777,17 @@ function ReproducibilityTab({
 
 export function ExperimentDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const { pushToast } = useToast();
+
+  const initialTabParam = searchParams.get('tab');
+  const initialTab: Tab =
+    initialTabParam === 'counterexample' ||
+    initialTabParam === 'forensics' ||
+    initialTabParam === 'evidence' ||
+    initialTabParam === 'reproducibility'
+      ? initialTabParam
+      : 'overview';
 
   const [experiment, setExperiment] = useState<ExperimentDetail | null>(null);
   const [executionStatus, setExecutionStatus] = useState<ExecutionStatus | null>(null);
@@ -719,7 +796,7 @@ export function ExperimentDetailPage() {
   const [forensics, setForensics] = useState<ForensicReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(initialTab);
 
   const [reproducing, setReproducing] = useState(false);
   const [reproductionResult, setReproductionResult] = useState<ReproductionResult | null>(null);
@@ -896,6 +973,7 @@ export function ExperimentDetailPage() {
               {tab === 'counterexample' && (
                 <div id="tabpanel-counterexample" role="tabpanel" aria-labelledby="tab-counterexample">
                   <CounterexampleTab
+                    experiment={experiment}
                     cx={counterexample}
                     status={experiment.status}
                     executionResult={executionResult}

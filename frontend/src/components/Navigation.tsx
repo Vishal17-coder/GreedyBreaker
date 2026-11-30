@@ -17,6 +17,7 @@ const PRIMARY_NAV: NavLinkItem[] = [
   { to: '/certifier', label: 'Certifier', short: 'CT', matchPrefix: true },
   { to: '/cash-machine', label: 'Cash Machine Lab', short: 'CM', matchPrefix: true },
   { to: '/labs', label: 'Ratio & Complexity Lab', short: 'LB', matchPrefix: true },
+  { to: '/atlas', label: 'Failure Atlas', short: 'AT', matchPrefix: true },
   { to: '/problems', label: 'Problems', short: 'PB', matchPrefix: true },
   { to: '/docs', label: 'Documentation', short: 'DC', matchPrefix: true },
 ];

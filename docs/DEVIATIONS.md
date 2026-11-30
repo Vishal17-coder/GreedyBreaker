@@ -66,3 +66,7 @@ This document transparently records every intentional limit, approximation bound
 ### Tier 6 Bounds (Set Cover & Bin Packing)
 - **Set Cover (`set_cover`):** Exact bitmask shortest-path BFS oracle is exact for universe size `U <= 20` (`<= 1,048,576` masks). Inputs with `U > 20` explicitly return `confidence = APPROXIMATION` rather than silently truncating exact guarantees. Search bounds enforce `U in [2, 20]` and `M in [2, 16]`; streaming `EXHAUSTIVE` mode handles `U <= 10` directly before returning `PARTIAL` on larger universes. `minimize_set_cover` performs iterative 1-minimal removal of redundant subsets while preserving valid `[0, U-1]` indices.
 - **Bin Packing (`bin_packing`):** Exact subset DP oracle (`O(N * 2^N)`) is exact for `N <= 16` items; larger item counts return `APPROXIMATION` via FFD fallback.
+
+### Tier 7 Scope & CI Notes
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** Authored locally to mirror `scripts/test-linux.sh` (`ubuntu-24.04`, CMake/Ninja/CTest, JDK 21 `./mvnw -B test` with chat disabled, Node 22 `lint`/`test`/`build`), but **not yet executed on GitHub Actions runners** (local branch not pushed).
+- **Deferred Stretch Candidates:** Tier 7 priority items 4 and 5 (custom heuristic expression Whitelist DSL and additional Weighted Interval Scheduling / TSP problem families) were deferred to preserve stability and verification time across Tiers 0–7.
