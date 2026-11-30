@@ -1,6 +1,6 @@
 # Greedy Breaker: Automated Counterexample Discovery for Greedy Algorithms
 
-> **An automated algorithmic forensics platform for discovering, verifying, minimizing, and explaining counterexamples that cause greedy heuristics to produce suboptimal solutions.**
+> **Greedy Breaker doesn't just find where greedy algorithms fail — it certifies when they cannot fail within bounded spaces, measures how badly they fail, and minimizes witnesses for deterministic forensic explanation.**
 
 ---
 
@@ -8,7 +8,7 @@
 
 Greedy algorithms make locally optimal choices at each decision step in hopes of finding a global optimum. While greedy methods achieve optimal solutions on problem structures admitting matroid or optimal substructure properties, heuristic adaptations to non-matroid problems frequently produce suboptimal solutions or unfeasible outcomes.
 
-**Greedy Breaker** is an algorithmic research platform that systematically explores parameter spaces, verifies heuristic decisions against ground-truth exact oracles, minimizes discovered counterexamples via delta-reduction, and performs forensic divergence analysis to locate the exact step where greedy strategies fail.
+**Greedy Breaker** is an algorithmic research workbench that systematically explores parameter spaces, verifies heuristic decisions against **independent exact mathematical oracles**, minimizes discovered counterexamples via delta-reduction, and performs forensic divergence analysis on the **minimized witness** to locate the exact step where greedy strategies fail.
 
 ---
 
@@ -16,29 +16,29 @@ Greedy algorithms make locally optimal choices at each decision step in hopes of
 
 > **When does a greedy strategy fail, why does it fail, and how can we prove and reproduce that failure?**
 
-Greedy Breaker provides mathematical witnesses and deterministic execution traces rather than theoretical approximations or stochastic heuristics.
+Greedy Breaker produces verifiable counterexample witnesses, disclosed coverage metrics (`EXHAUSTIVE`, `PARTIAL`, `SAMPLED`), and deterministic execution records rather than heuristic guesses.
 
 ---
 
 ## 3. Key Capabilities
 
-- **Automated Counterexample Discovery:** Systematic candidate generation across configurable combinatorial parameter spaces.
-- **Authoritative Ground-Truth Verification:** Dual-execution against exact oracles (Dynamic Programming, Branch & Bound, Continuous Relaxations, Exact Tree DP).
-- **Delta-Debugging Minimization:** Automatic reduction of redundant problem elements while strictly preserving the counterexample witness property.
-- **Algorithmic Forensics:** Step-by-step decision tracing isolating the critical step index where the greedy choice diverged from the optimal path.
-- **Deterministic Reproducibility:** Every experiment generates an immutable audit record with cryptographic tokens and PRNG seeds for replay verification.
+- **Automated Counterexample Discovery:** Streaming `EXHAUSTIVE` enumeration, uniform `RANDOMIZED` sampling, `GUIDED` domain trap injection, and staged `HYBRID` search across configurable combinatorial bounds.
+- **Independent Exact Oracles:** Dual-execution against exact algorithms that never share implementation or delegate to the greedy strategy under test (`$O(KT)$` DP & BFS for Coin Change, scaled/2D DP for 0/1 Knapsack, `$O(N \log N)$` Interval DP for Activity Selection, linear-time weighted-median Lagrangian + LP duality certificate for Fractional Knapsack, and `$O(3^N)$` bitmask subset DP for Huffman Coding).
+- **Delta-Debugging Minimization:** Iterative 1-minimal element deletion across Coin Change, 0/1 Knapsack, Activity Selection, Fractional Knapsack, and Huffman Coding while strictly re-verifying the optimality failure at every step.
+- **Algorithmic Forensics on the Minimal Witness:** Captures every greedy decision step and identifies the exact critical divergence index on the minimized counterexample instance.
+- **Deterministic Reproducibility & SHA-256 Audit Hashes:** Every experiment computes FIPS 180-4 SHA-256 `integrity_hash` (canonical config + bounds + seed) and `result_digest` (metrics + minimal witness) in both C++ and Java (`MessageDigest`), verifying replay equivalence across parent-child runs.
 
 ---
 
 ## 4. Supported Problem Families
 
-| Problem Family | Greedy Strategies | Authoritative Exact Oracle | Counterexample Discovery |
+| Problem Family | Greedy Strategies | Independent Exact Oracle | Counterexample Discovery |
 | :--- | :--- | :--- | :--- |
-| **Coin Change** | Largest Denomination First | Dynamic Programming (DP) / BFS | Canonical non-matroid currency systems (e.g., coins `[1, 3, 4]`, target `6`) |
-| **0/1 Knapsack** | Value Density ($v_i / w_i$), Max Value, Min Weight | Dynamic Programming 2D Table ($O(NW)$) | Capacity stranding divergence under discrete integer constraints |
-| **Fractional Knapsack** | Value Density (Optimal), Min Weight | Continuous LP Relaxation Optimum | Proves Min Weight heuristic fails; certifies Value Density optimality |
-| **Activity Selection** | Earliest Finish (Optimal), Shortest Interval | Interval Scheduling DP ($O(N^2)$) | Proves Shortest Interval fails; certifies Earliest Finish optimality |
-| **Huffman Coding** | Standard Huffman (Optimal), Shannon-Fano | Exact Min-Cost Prefix Tree (DP) | Proves top-down Shannon-Fano heuristic fails; certifies bottom-up Huffman |
+| **Coin Change** | `largest_denomination_first` | `dp_exact` (`$O(KT)$` DP) / `bfs_exact` (BFS) | Canonical non-matroid currency systems (e.g., `[1, 3, 4]`, target `6`) |
+| **0/1 Knapsack** | `value_density_descending`, `max_value_first`, `min_weight_first` | `dp_exact` (`$O(NW)$` / scaled exact DP) / `exhaustive_exact` (`$N \le 20$`) | Capacity stranding under discrete 0/1 constraints |
+| **Fractional Knapsack** | `value_density_descending` (Optimal), `max_value_first`, `min_weight_first` | `continuous_lp_exact` (Weighted-Median Lagrangian + LP Duality `$O(N)$`) | Breaks `min_weight_first` & `max_value_first`; certifies `value_density_descending` via dual certificate |
+| **Activity Selection** | `earliest_finish_time` (Optimal), `shortest_interval`, `earliest_start_time` | `dp_exact` (`$O(N \log N)$` binary-search DP) / `exhaustive_exact` | Breaks `shortest_interval` & `earliest_start_time`; verifies `earliest_finish_time` |
+| **Huffman Coding** | `standard_huffman` (Optimal), `shannon_fano` | `subset_dp_exact` (`$O(3^N)$` bitmask subset DP, `$N \le 14$`) | Breaks top-down `shannon_fano`; verifies bottom-up `standard_huffman` |
 
 ---
 
@@ -49,25 +49,25 @@ Greedy Breaker enforces a strict three-tier decoupled architecture:
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │  React 19 + TypeScript + Vite UI (Research Workbench)       │
-│  - 4-Step Guided Experiment Wizard                          │
-│  - Deep Result Workbench: Hero Metrics, Forensics, Audit    │
-│  - Deterministic Replay & Parent-Child Experiment Lineage   │
+│  - 4-Step Guided Experiment Wizard & Problem Catalog Detail │
+│  - Result Workbench: Minimal Witness Hero, Forensics, Audit │
+│  - Explicit Partial/Timeout/Failure Handling & Replay UI    │
 └──────────────────────────────┬──────────────────────────────┘
                                │ JSON REST API (/api/v1)
 ┌──────────────────────────────▼──────────────────────────────┐
 │  Spring Boot 3.3.4 Production Backend                       │
-│  - Experiment State Machine (CREATED → RUNNING → COMPLETED) │
+│  - Experiment State Machine (CREATED → RUNNING → Terminal)  │
 │  - C++ Engine Process Supervisor (Pipe draining & timeouts) │
-│  - Server-side Bounds Validation & Combinatorial Estimator  │
-│  - JPA / H2 Storage for Immutable Experiment Records        │
+│  - Bounds Validation, Coverage & SHA-256 Digest Verification│
+│  - JPA / H2 Storage (PostgreSQL compatible schema)          │
 └──────────────────────────────┬──────────────────────────────┘
                                │ CLI Stdin/Stdout JSON Protocol
 ┌──────────────────────────────▼──────────────────────────────┐
 │  Authoritative C++20 Discovery & Forensics Engine           │
-│  - Candidate Generators (Exhaustive, Randomized, Guided)    │
-│  - Exact Mathematical Oracles (DP, Exact BFS, Branch&Bound) │
-│  - Step-by-Step Decision Trace & Divergence Forensics       │
-│  - Delta-Debugging Minimal Counterexample Reducer           │
+│  - Streaming Exhaustive, Randomized, Guided & Hybrid Search │
+│  - Independent Exact Oracles + Honest Approximation Fallback │
+│  - Delta-Debugging Minimizer + Minimal-Witness Forensics    │
+│  - FIPS 180-4 SHA-256 Integrity & Result Hashing            │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -75,143 +75,120 @@ Greedy Breaker enforces a strict three-tier decoupled architecture:
 
 ## 6. Technology Stack
 
-- **Algorithmic Engine:** C++20, CMake 3.20+, Ninja / MSVC / GCC, GoogleTest, `nlohmann/json`.
-- **Backend API:** Java 21 (LTS standard), Spring Boot 3.3.4, Spring Data JPA, H2 Database (with PostgreSQL compatibility mode).
-- **Frontend Workbench:** React 19, TypeScript 5.8, Vite 8, React Router 7, Vanilla CSS design system.
+- **Algorithmic Engine:** C++20, CMake 3.20+, Ninja / GCC 14 / Clang, GoogleTest, `nlohmann/json`.
+- **Backend API:** Java 21 (LTS), Spring Boot 3.3.4, Apache Maven Wrapper (`mvnw` / `mvnw.cmd`), Spring Data JPA, H2 Database.
+- **Frontend Workbench:** React 19, TypeScript 6, Vite 8, Vitest + React Testing Library, `oxlint`, React Router 7.
 
 ---
 
-## 7. How Counterexample Discovery Works
+## 7. Search Modes & Honest Coverage Reporting
 
-1. **Parameter Space Definition:** The user configures bounds (e.g., item count, weight range, value range, capacity).
-2. **Candidate Generation:** Candidates are systematically generated using Exhaustive Enumeration, Uniform Randomized Sampling, Guided Boundary Search, or Hybrid Search.
-3. **Dual Execution:** Each candidate instance is solved independently by:
-   - The greedy heuristic under test.
-   - The authoritative exact oracle.
-4. **Verification & Certification:** An objective comparator assesses whether the greedy solution is feasible and optimal. If $V_{\text{greedy}} \neq V_{\text{optimal}}$, the instance is certified as an `OPTIMALITY_FAILURE` counterexample.
-
----
-
-## 8. Exact Oracle Concept
-
-The exact oracle represents mathematical ground truth. Unlike heuristics, exact oracles are guaranteed to compute optimal solutions:
-- **0/1 Knapsack:** $O(NW)$ Dynamic Programming table.
-- **Coin Change:** $O(KT)$ Dynamic Programming table and Breadth-First Search shortest path.
-- **Activity Selection:** $O(N^2)$ Dynamic Programming interval partition.
-- **Fractional Knapsack:** Exact continuous linear programming relaxation.
-- **Huffman Coding:** Exact priority queue prefix tree and optimal tree DP.
+1. **Search Strategies (`EXHAUSTIVE`, `RANDOMIZED`, `GUIDED`, `HYBRID`):**
+   - `EXHAUSTIVE` streams every distinct candidate across the configured bounds until either the space is exhausted or a budget/timeout/early-stop limit terminates search.
+   - `RANDOMIZED` draws seeded uniform samples using `std::mt19937_64`.
+   - `GUIDED` evaluates domain-specific structural traps and boundary-clustered regions.
+   - `HYBRID` partitions the candidate budget across `EXHAUSTIVE` (up to 1/3), `GUIDED`, and `RANDOMIZED`.
+2. **Disclosed Coverage (`coverage`, `space_size`, `evaluated`, `coverage_fraction`):**
+   - `EXHAUSTIVE`: reported **only** when streaming enumeration visits every candidate in the space without early stop, cap hit, or timeout (`coverage_fraction = 1.0`).
+   - `PARTIAL`: reported when an `EXHAUSTIVE` run stops early due to `max_candidates` (`SEARCH_INCOMPLETE`), `ANY`-mode early exit, or `max_time_ms` (`TIMED_OUT`).
+   - `SAMPLED`: reported for `RANDOMIZED`, `GUIDED`, and non-exhausted `HYBRID` runs (`RANDOMIZED_SAMPLE` is preserved as a deprecated read alias).
 
 ---
 
-## 9. Forensic Analysis
+## 8. Reproducibility & Deterministic Hashing
 
-When an optimality failure is discovered, Greedy Breaker executes dual-trace analysis:
-1. **Decision Trace:** Captures every greedy choice, active heuristic rule, state before/after, and cumulative objective.
-2. **Critical Divergence Step:** Pinpoints the exact decision index where the greedy strategy departed from the optimal trajectory.
-3. **Observed Consequence:** Documents the structural state consequence (e.g., capacity stranded, high-value element excluded) without fabricating speculative causal explanations.
-
----
-
-## 10. Minimization
-
-Discovered counterexamples often contain non-essential elements that obscure the root algorithmic failure. Greedy Breaker applies a delta-debugging minimization algorithm:
-- Elements (items, coins, intervals) are sequentially removed or scaled down.
-- Each reduced instance is re-verified against the exact oracle.
-- If the reduction preserves the optimality failure, it becomes the new baseline.
-- **Outcome:** The smallest verified counterexample under the configured ordering criteria (minimal item count, minimal parameters, lexicographical order).
+- Every run computes two FIPS 180-4 SHA-256 digests over canonical sorted-key JSON:
+  - `integrity_hash`: hashes `{bounds, engine_version, limit, mode, oracle_id, problem, schema_version, seed, strategy, strategy_id}` (excluding transient `experiment_id`).
+  - `result_digest`: hashes `{average_gap, counterexample_count, instances_evaluated, minimal_instance, worst_gap}`.
+- Both the C++20 engine and Spring Boot backend (`java.security.MessageDigest`) independently compute and verify `integrity_hash`.
+- Clicking **Reproduce Experiment** creates a linked child experiment (`parent_experiment_id`), re-executes with the exact stored seed and parameters, and verifies metric equality plus `hash_verified` equality across `integrity_hash` and `result_digest`.
 
 ---
 
-## 11. Reproducibility
+## 9. Build, Run & Test Instructions
 
-- Every experiment records an immutable configuration snapshot: problem, greedy strategy, exact oracle, parameter bounds, candidate limit, execution timeout, and PRNG seed.
-- Clicking **Reproduce Experiment** generates a new linked experiment record (`parent_experiment_id`) and executes the engine with the original seed.
-- The system verifies deterministic reproduction: instances evaluated, counterexample count, and gap metrics must match identically.
+### Official Path: Docker / Linux Containers (Recommended & CI Standard)
 
----
+> **Windows Smart App Control Notice:** Windows 11 machines with Smart App Control (`VerifiedAndReputablePolicyState`) enabled block execution of freshly built unsigned `.exe` binaries (`greedybreaker_cli.exe`, `greedybreaker_tests.exe`) and native `.node` addons (such as `oxlint`'s Windows binary). Running via **Docker Desktop (Linux containers)** or **WSL2 Ubuntu** avoids host application-control blocks without altering Windows security settings and keeps separate Linux build outputs (`engine/build-linux/`) cleanly isolated from Windows folders. `engine/scripts/sign_binary.ps1` is strictly optional and Windows-only; nothing in the build or test pipeline depends on it.
 
-## 12. Installation & Prerequisites
+Run the complete verified suite (C++ Engine build + CTest, Spring Boot backend Maven tests, Frontend `tsc` + `oxlint` + `vitest` + `vite build`):
 
-### Prerequisites
-- **C++ Compiler:** C++20 compliant compiler (GCC 11+, Clang 14+, or MSVC 2022+).
-- **CMake:** Version 3.20 or newer.
-- **Java Development Kit:** JDK 21 (LTS standard).
-- **Node.js & npm:** Node.js 18 or newer.
-
----
-
-## 13. Run Instructions
-
-### 1. Build C++ Engine
 ```powershell
-cd engine
-cmake -B build
-cmake --build build --config Release
+# From Windows PowerShell (uses Docker Desktop Linux containers)
+powershell -ExecutionPolicy Bypass -File scripts\test-linux.ps1
 ```
 
-### 2. Start Spring Boot Backend
+Or selectively target one tier:
+
 ```powershell
+powershell -ExecutionPolicy Bypass -File scripts\test-linux.ps1 -Target engine
+powershell -ExecutionPolicy Bypass -File scripts\test-linux.ps1 -Target backend
+powershell -ExecutionPolicy Bypass -File scripts\test-linux.ps1 -Target frontend
+```
+
+### Native Linux / macOS / WSL2 Development
+
+#### 1. Build & Test C++ Engine
+```bash
+cmake -G Ninja -S engine -B engine/build-linux -DCMAKE_BUILD_TYPE=Release
+cmake --build engine/build-linux
+ctest --test-dir engine/build-linux --output-on-failure
+```
+
+#### 2. Test & Run Spring Boot Backend
+Set `GREEDYBREAKER_ENGINE_PATH` (or leave unset if `engine/build-linux/bin/greedybreaker_cli` exists at default relative location):
+```bash
 cd backend
-cmd.exe /c mvnw.cmd spring-boot:run
+export GREEDYBREAKER_ENGINE_PATH="$(pwd)/../engine/build-linux/bin/greedybreaker_cli"
+./mvnw test
+./mvnw spring-boot:run
 ```
-*Backend runs on port `8080` (API base: `http://localhost:8080/api/v1`).*
+*Backend listens on `http://localhost:8080` (`/api/v1`).*
 
-### 3. Start React Frontend
-```powershell
+#### 3. Test & Run React Frontend
+```bash
 cd frontend
-npm install
+npm ci
+npx tsc --noEmit
+npm run lint
+npm test -- --run
+npm run build
 npm run dev
 ```
-*Frontend runs on port `5173` (`http://localhost:5173`) and proxies `/api` to the backend.*
+*Frontend runs on `http://localhost:5173` and proxies `/api` to `http://localhost:8080`.*
 
 ---
 
-## 14. Testing
+## 10. Current Verified Test Counts (Linux Container Baseline)
 
-### Engine Tests (32 / 32 Passed)
-```powershell
-cd engine
-ctest --test-dir build --output-on-failure
-```
-
-### Backend Tests (16 / 16 Passed)
-```powershell
-cd backend
-cmd.exe /c mvnw.cmd test
-```
-
-### Frontend Build & Lint (Zero Errors)
-```powershell
-cd frontend
-npm run build
-npm run lint
-```
+- **C++20 Engine (`ctest`):** 53 / 53 tests passing (5,000-instance randomized brute-force cross-checks for every family, coverage paths, SHA-256 NIST vectors, minimizer, and minimal-witness forensics).
+- **Spring Boot Backend (`./mvnw test`):** 25 / 25 unit & E2E integration tests passing (live engine subprocess execution, SHA-256 verification & `/reproduce`, legacy `RANDOMIZED_SAMPLE` DB/JSON compatibility, portable engine path resolution).
+- **React Frontend (`vitest --run`, `oxlint`, `tsc`, `vite build`):** 8 / 8 component/route tests passing, 0 lint warnings/errors, clean production bundle.
 
 ---
 
-## 15. Limitations
+## 11. Limitations & Known Deviations
 
-- **Bounded Empirical Search:** A result of `NO_COUNTEREXAMPLE` indicates that no counterexample exists within the tested parameter bounds and candidate budget. It does not constitute a mathematical proof of correctness for unbounded problem instances.
-- **Combinatorial Space Ceilings:** Exhaustive search spaces exceeding $10^8$ candidates require randomized sampling or reduced parameter ranges to prevent execution timeouts.
+See [`docs/DEVIATIONS.md`](docs/DEVIATIONS.md) for a full log of algorithmic bounds, scope boundaries (including bounded empirical search, Huffman $N \le 14$ subset DP ceiling, and element-deletion minimization), and platform notes.
 
 ---
 
-## 16. Project Structure
+## 12. Project Structure
 
 ```text
 GreedyBreaker/
 ├── engine/                       # C++20 Algorithmic Engine
-│   ├── include/greedybreaker/    # Header files (problems, search, forensics, minimization)
-│   ├── src/                      # Core engine implementations and CLI entrypoint
-│   └── tests/                    # GoogleTest test suites (32 unit/integration tests)
-├── backend/                      # Spring Boot 3.3.4 Production Backend
+│   ├── include/greedybreaker/    # Headers (core, sha256, problems, search, forensics, minimization)
+│   ├── src/                      # Implementations & CLI entrypoint
+│   └── tests/                    # GoogleTest suite (53 tests)
+├── backend/                      # Spring Boot 3.3.4 Backend
+│   ├── mvnw, mvnw.cmd            # Portable Apache Maven Wrapper
 │   ├── src/main/java/            # Controllers, Services, Entities, Repositories, DTOs
-│   ├── src/test/java/            # Integration & unit test suites (16 tests)
-│   └── pom.xml                   # Maven project specification (Java 21 target)
+│   └── src/test/java/            # Unit & E2E Integration tests (25 tests)
 ├── frontend/                     # React 19 + TypeScript + Vite Workbench
-│   ├── src/pages/                # Home, Experiments, NewExperiment, Detail, Problems, Docs
+│   ├── src/pages/                # Home, Experiments, NewExperiment, Detail, Problems, ProblemDetail, Docs
 │   ├── src/components/           # Navigation, StatusBadge, MetricCard, Shared
-│   ├── src/api.ts                # Strongly typed REST client
-│   └── src/index.css             # Research workbench design system
-└── docs/                         # Formal architectural & design specifications
+│   └── src/test/                 # Vitest + React Testing Library suite (8 tests)
+├── scripts/                      # Cross-platform Linux Docker build/test runners
+└── docs/                         # Specifications, deviations, and phase verification reports
 ```

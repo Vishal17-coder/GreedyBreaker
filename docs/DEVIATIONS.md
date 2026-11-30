@@ -1,0 +1,48 @@
+# Known Deviations, Bounds, and Scope Boundaries
+
+This document transparently records every intentional limit, approximation boundary, and platform constraint in **Greedy Breaker** so no label or metric overclaims what the implementation delivers.
+
+---
+
+## 1. Exact Oracle Complexity & Size Ceilings
+
+1. **Huffman Coding (`huffman_coding` — `subset_dp_exact`):**
+   - **Algorithm:** Exact minimum-cost binary prefix tree via bitmask subset DP ($O(3^N)$ transitions, $N$ = symbol count).
+   - **Bound:** Restricted strictly to $N \le 14$.
+   - **Behavior Above Bound:** When $N > 14$, `solve_exact_subset_dp` returns `OracleConfidence::APPROXIMATION` with an explicit status message (`Exceeded N <= 14 limit`). `core::verify()` marks any such comparison as `INCONCLUSIVE_NON_EXACT_ORACLE` and never flags a false counterexample. It **never** silently delegates to `standard_huffman`.
+
+2. **0/1 Knapsack (`knapsack_01` — `dp_exact` and `exhaustive_exact`):**
+   - **Scaled Exact DP (`dp_exact`):** Integer and rational weights matching exact common-denominator scales `s in {1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 40, 50, 100, 1000, 10000}` within `W_scaled <= 250,000` and `(N + 1) * (W_scaled + 1) <= 5,000,000` DP cells are solved exactly.
+   - **Small-$N$ Subset Fallback:** When fractional weights cannot be scaled within the DP budget and $N \le 16$, `dp_exact` falls back to exact subset search ($\le 2^{16} = 65,536$ states). Explicit `exhaustive_exact` is capped at $N \le 20$.
+   - **Behavior Above Bound:** For non-scalable weights or huge capacities exceeding the DP budget with $N > 16$, `solve_exact_dp` executes a bounded conservative-rounding DP ($W_{\text{approx}} = 10{,}000$) and honestly returns `OracleConfidence::APPROXIMATION` so no false counterexamples are certified.
+
+3. **Coin Change (`coin_change` — `dp_exact` / `bfs_exact`):**
+   - Exact DP covers unbounded target $T$ in $O(K \cdot T)$ where $T \ge 1$ and $K \ge 1$. Unbounded infeasible instances return `optimal_value = +inf` cleanly, and when both greedy and oracle are infeasible, `verify()` sets `is_counterexample = false`.
+
+4. **Fractional Knapsack (`fractional_knapsack` — `continuous_lp_exact`):**
+   - Solved independently from `sort`-based greedy via deterministic $O(N)$ linear-time weighted-median Lagrangian threshold selection (`select_kth_by_ratio`), cross-checked via 128-bit exact cross-multiplication (`compare_product_exact`) and LP dual optimality certification ($\lambda^*, \mu_i^*$).
+
+5. **Activity Selection (`activity_selection` — `dp_exact`):**
+   - Weighted interval-count DP using sorted finish times and `std::upper_bound` binary-search predecessor computation in $O(N \log N)$ time and $O(N)$ space.
+
+---
+
+## 2. Counterexample Minimization Boundaries
+
+- `CounterexampleMinimizer` performs **1-minimal element deletion** (iteratively dropping redundant coins, items, or intervals while verifying the counterexample persists) across `coin_change`, `knapsack_01`, `activity_selection`, `fractional_knapsack`, and `huffman_coding` (down to minimum 2 symbols).
+- **Known Deviation:** Numeric magnitude shrinking (e.g., halving large integer weights, values, targets, or coin denominations while preserving structure) is not implemented in Phase 0; reported `minimality_status` explicitly reflects 1-minimality under element removal (`"1-minimal verified: ..."`) or `"UNSUPPORTED"` for unrecognized problems.
+
+---
+
+## 3. Search & Execution Model
+
+- **Empirical Scope:** `NO_COUNTEREXAMPLE` means zero counterexamples were observed within the configured finite parameter bounds and `max_candidates` / `max_time_ms` budgets; it does not prove unbounded optimality unless corroborated by a formal mathematical certificate (addressed in later phases).
+- **Search Space Cardinality Estimation:** Analytical space-size estimators cap cleanly at $10^{12}$ to prevent 64-bit unsigned integer overflow; in `SearchEngine`, `coverage_ratio` (`coverage_fraction`) is clamped to `<= 1.0`. Sampling strategies (`RANDOMIZED`, `GUIDED`, `HYBRID` when not exhausting stage 1) always disclose `SAMPLED` even if sample budget exceeds estimated unique space cardinality because random draws sample with replacement.
+- **Synchronous Experiment Execution:** Backend `POST /api/v1/experiments/{id}/run` runs synchronously inside the Spring MVC request thread supervised by `EngineProcessSupervisor` with wall-clock timeout enforcement (`max_time_ms + 2000 ms`) and background stdout/stderr draining.
+
+---
+
+## 4. Platform & Security Environment Constraints
+
+- **Windows Smart App Control:** On Windows hosts where Windows Smart App Control (`VerifiedAndReputablePolicyState`) is enforced, unsigned freshly built C++ executables and third-party native Node binaries (`oxlint.win32-x64-msvc.node`) are blocked by OS policy. All official builds, tests, and CI run inside Linux containers (`scripts/test-linux.ps1` / `scripts/test-linux.sh`) or native Linux/macOS/WSL2 toolchains. `engine/scripts/sign_binary.ps1` remains optional and Windows-only.
+- **Reproducibility Hashing:** `integrity_hash` and `result_digest` use unkeyed FIPS 180-4 SHA-256 digests over canonical sorted-key JSON for deterministic verification and tamper-evidence within the workbench. They are integrity digests rather than public-key digital signatures or HMACs.
