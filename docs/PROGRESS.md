@@ -124,3 +124,17 @@ vite build: 43 modules transformed, built in 926ms
 
 
 
+
+## Tier 4 — Cash Machine & World Currency Lab (Verified)
+
+- **Deliverables:**
+  - `data/currencies.json`: 7 curated coin/note systems (`USD`, `EUR`, `INR`, `GBP`, `JPY`, `GBP_PRE_1971`, `SYNTH_134`), each carrying explicit `source` provenance and `needs_verification: true`.
+  - Engine (`engine/src/certifiers/atm_simulator.cpp`, `engine/src/certifiers/coin_certifier.cpp`, `engine/src/cli/command_router.cpp`): added `coin_audit` (Kozen-Zaks certification + DP extra-coin stats), `repair_coin` (bounded single-coin canonical repair), and `atm_audit` (bounded binary-split DP vs greedy cassette dispenser + seeded MT19937 Monte Carlo depletion trials). Raised coin ceiling `kMaxCoinDenomination` to `50,000` to cover USD/EUR/JPY minor units. Added 6 unit tests in `engine/tests/unit/test_atm_currency.cpp`.
+  - Backend (`CurrencyCatalogService`, `AtmAndCurrencyController`, `AtmAuditRequest`, `CurrencyRepairRequest`): added `GET /api/v1/currencies/audit`, `POST /api/v1/currencies/repair`, `POST /api/v1/atm/audit`; updated `Dockerfile` to package `data/` into `/app/reference-data`; added `AtmAndCurrencyControllerTest`.
+  - Frontend (`CashMachineLabPage.tsx`, route `/cash-machine`, `HomePage` card): Currency Audit table displaying `source` & `needs_verification`, repair finder (`{1,3,4} -> +2`), ATM cassette editor + `{500x1, 200x3, 100x0} @ 600` worked `ReplayPlayer` witness, and pure-SVG Monte Carlo failure-rate chart. Added `cashMachineLab.test.tsx`.
+- **Real Command Output (`powershell -ExecutionPolicy Bypass -File scripts\test-linux.ps1`):**
+  - Engine CTest: `63/63 passed` (including `AtmCurrencyTest.*` and `CoinCertifierTest.*`)
+  - Backend `mvn test`: `Tests run: 47, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`)
+  - Frontend `oxlint`: `Found 0 warnings and 0 errors.` (30 files)
+  - Frontend `vitest --run`: `Test Files  5 passed (5)`, `Tests  19 passed (19)`
+  - Frontend `tsc -b && vite build`: `built in 516ms` (`44 modules transformed`)

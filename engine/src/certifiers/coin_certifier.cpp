@@ -8,7 +8,7 @@ namespace greedybreaker::certifiers {
 
 namespace {
 constexpr size_t kMaxCoinSystemSize = 25;
-constexpr int64_t kMaxCoinDenomination = 10'000;
+constexpr int64_t kMaxCoinDenomination = 50'000;
 } // namespace
 
 CoinCertifyResult certify_coin_system(const CoinCertifyRequest& req) {
@@ -30,7 +30,7 @@ CoinCertifyResult certify_coin_system(const CoinCertifyRequest& req) {
     for (int64_t d : req.denominations) {
         if (d <= 0 || d > kMaxCoinDenomination) {
             res.valid = false;
-            res.error_message = "All denominations must be integers in [1, 10000]";
+            res.error_message = "All denominations must be integers in [1, 50000]";
             return res;
         }
         if (!seen.insert(d).second) {

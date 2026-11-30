@@ -1,0 +1,65 @@
+[
+  {
+    "code": "USD",
+    "name": "United States Dollar (Cents)",
+    "category": "modern_fiat",
+    "minor_unit": "cent (1 USD = 100 cents)",
+    "denominations": [1, 5, 10, 25, 50, 100, 500, 1000, 2000, 5000, 10000],
+    "source": "US Mint & Federal Reserve circulating coin/note denominations in cents; requires manual verification",
+    "needs_verification": true
+  },
+  {
+    "code": "EUR",
+    "name": "Euro (Euro Cents)",
+    "category": "modern_fiat",
+    "minor_unit": "euro cent (1 EUR = 100 cents)",
+    "denominations": [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000],
+    "source": "European Central Bank circulating euro coins and banknotes in cents; requires manual verification",
+    "needs_verification": true
+  },
+  {
+    "code": "INR",
+    "name": "Indian Rupee (Base 1 INR Units)",
+    "category": "modern_fiat",
+    "minor_unit": "rupee (1 INR base; sub-rupee paise coins withdrawn from general circulation)",
+    "denominations": [1, 2, 5, 10, 20, 50, 100, 200, 500],
+    "source": "Reserve Bank of India circulating rupee coin/banknote denominations (post-2000-withdrawal); requires manual verification",
+    "needs_verification": true
+  },
+  {
+    "code": "GBP",
+    "name": "Pound Sterling (Pence)",
+    "category": "modern_fiat",
+    "minor_unit": "penny (1 GBP = 100 pence)",
+    "denominations": [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000],
+    "source": "Royal Mint & Bank of England circulating decimal pence/pound denominations; requires manual verification",
+    "needs_verification": true
+  },
+  {
+    "code": "JPY",
+    "name": "Japanese Yen",
+    "category": "modern_fiat",
+    "minor_unit": "yen (no circulating fractional subunit)",
+    "denominations": [1, 5, 10, 50, 100, 500, 1000, 5000, 10000],
+    "source": "Bank of Japan / Japan Mint common circulating coins and banknotes (1, 5, 10, 50, 100, 500, 1000, 5000, 10000 yen); requires manual verification",
+    "needs_verification": true
+  },
+  {
+    "code": "GBP_PRE_1971",
+    "name": "Pre-Decimal British Coinage (Historical Old Pence)",
+    "category": "historical",
+    "minor_unit": "old penny (1d; 1 shilling = 12d, florin = 24d, half-crown = 30d, crown = 60d)",
+    "denominations": [1, 3, 6, 12, 24, 30, 60],
+    "source": "Pre-1971 UK sterling coinage cited in Shallit (2003); historically non-canonical at 48d; requires manual verification",
+    "needs_verification": true
+  },
+  {
+    "code": "SYNTH_134",
+    "name": "Synthetic Textbook Counterexample {1, 3, 4}",
+    "category": "synthetic",
+    "minor_unit": "abstract unit",
+    "denominations": [1, 3, 4],
+    "source": "Standard Kozen-Zaks (1994) minimal 3-coin non-canonical counterexample (target 6); synthetic benchmark",
+    "needs_verification": true
+  }
+]

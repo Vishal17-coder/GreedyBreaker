@@ -14,7 +14,7 @@ public class CoinCertifyRequest {
     @NotEmpty(message = "denominations must not be empty")
     @Size(min = 1, max = 25, message = "denominations count must be between 1 and 25")
     @JsonProperty("denominations")
-    private List<@NotNull @Min(1) @Max(10000) Integer> denominations;
+    private List<@NotNull @Min(1) @Max(50000) Integer> denominations;
 
     public List<Integer> getDenominations() { return denominations; }
     public void setDenominations(List<Integer> denominations) { this.denominations = denominations; }

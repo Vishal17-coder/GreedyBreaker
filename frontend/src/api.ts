@@ -22,6 +22,10 @@ import type {
   ChatStatus,
   ChatMessage,
   ChatResponse,
+  AtmAuditRequest,
+  AtmAuditResponse,
+  CurrencyAuditResponse,
+  CurrencyRepairResponse,
   ExplanationResponse,
   CoinCertifyResponse,
   MatroidCertifyRequest,
@@ -156,6 +160,19 @@ export const certifierApi = {
   /** POST /api/v1/certify/matroid */
   certifyMatroid: (req: MatroidCertifyRequest): Promise<MatroidCertifyResponse> =>
     post('/certify/matroid', req),
+};
+
+export const cashMachineApi = {
+  /** GET /api/v1/currencies/audit */
+  auditCurrencies: (): Promise<CurrencyAuditResponse> => get('/currencies/audit'),
+
+  /** POST /api/v1/currencies/repair */
+  repairCurrency: (denominations: number[]): Promise<CurrencyRepairResponse> =>
+    post('/currencies/repair', { denominations }),
+
+  /** POST /api/v1/atm/audit */
+  auditAtm: (req: AtmAuditRequest): Promise<AtmAuditResponse> =>
+    post('/atm/audit', req),
 };
 
 // --- Error helpers --------------------------------------------------------

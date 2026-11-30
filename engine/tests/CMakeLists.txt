@@ -20,6 +20,7 @@ add_executable(greedybreaker_tests
     unit/test_minimization.cpp
     unit/test_forensics.cpp
     unit/test_certifiers.cpp
+    unit/test_atm_currency.cpp
 )
 
 target_link_libraries(greedybreaker_tests PRIVATE

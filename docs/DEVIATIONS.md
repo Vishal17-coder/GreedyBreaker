@@ -53,3 +53,8 @@ This document transparently records every intentional limit, approximation bound
 
 - **Pearson $O(n^3)$ Coin Test Omitted:** `certify_coin` implements exact Kozen-Zaks bounded DP verification ($O(K \cdot (c_{n-1}+c_n))$ up to `denominations.size() <= 25` and `max_denomination <= 10,000`), verified up to $2\times$ bound over 20,000 seeded random systems; Pearson's $O(n^3)$ polynomial algorithm was intentionally skipped rather than included without a 100k-system cross-validation run.
 - **Matroid Bitmask Size Bound:** `certify_matroid` operates over explicit bitmask independence families up to $n \le 12$ ($2^{12} = 4,096$ subsets).
+
+### Tier 4 Bounds & Disclaimers (Cash Machine & Currency Lab)
+- **Single-denomination repair range (`repair_coin`):** Searches integer additions `d in [2, min(c_{n-1} + c_n, 250)]` that yield a Kozen-Zaks-certified canonical set. Multi-coin repairs or values `> 250` return `NO_SINGLE_REPAIR_IN_RANGE`.
+- **Bounded ATM Monte Carlo (`atm_audit`):** Simulates 1 to 8 uniform random withdrawals sampled from the configured `[min_amount, max_amount]` step grid rather than empirical bank-withdrawal distributions; exact optimal reference still uses bounded binary-split 0/1 DP for every post-depletion stock vector.
+- **Currency dataset provenance:** Every record in `data/currencies.json` ships with `"needs_verification": true` and its `"source"` description until manually verified against central-bank circulars.

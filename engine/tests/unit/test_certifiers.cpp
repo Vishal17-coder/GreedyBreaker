@@ -83,7 +83,7 @@ TEST(CoinCertifierTest, CanonicalAndNonCanonicalSystems) {
 
     EXPECT_FALSE(certifiers::certify_coin_system({{2, 4, 5}}).valid);
     EXPECT_FALSE(certifiers::certify_coin_system({{1, 3, 3}}).valid);
-    EXPECT_FALSE(certifiers::certify_coin_system({{1, 20000}}).valid);
+    EXPECT_FALSE(certifiers::certify_coin_system({{1, 60000}}).valid);
 }
 
 TEST(CoinCertifierTest, Randomized20000SystemsMatchExactReferenceUpToTwiceBound) {

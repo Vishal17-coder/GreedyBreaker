@@ -6,9 +6,48 @@
 #include "greedybreaker/search/search_config.hpp"
 #include "greedybreaker/search/search_engine.hpp"
 
+#include <algorithm>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace greedybreaker::cli {
+
+namespace {
+
+CommandResponse make_config_error(const std::string& command, const std::string& message) {
+    nlohmann::json err{
+        {"schema_version", "2.0"},
+        {"status", "ERROR"},
+        {"error_code", "INVALID_CONFIGURATION"},
+        {"status_code", static_cast<int>(core::ErrorCode::INVALID_CONFIGURATION)},
+        {"error", message}
+    };
+    if (!command.empty()) {
+        err["command"] = command;
+    }
+    return {1, err};
+}
+
+std::optional<CommandResponse> parse_int64_array(
+    const nlohmann::json& req_json,
+    const std::string& field,
+    const std::string& command,
+    std::vector<int64_t>& out)
+{
+    if (!req_json.contains(field) || !req_json[field].is_array()) {
+        return make_config_error(command, "Field '" + field + "' integer array is required");
+    }
+    for (const auto& item : req_json[field]) {
+        if (!item.is_number_integer()) {
+            return make_config_error(command, "All '" + field + "' values must be integers");
+        }
+        out.push_back(item.get<int64_t>());
+    }
+    return std::nullopt;
+}
+
+} // namespace
 
 CommandResponse dispatch_command(const nlohmann::json& req_json) {
     if (!req_json.is_object()) {
@@ -94,48 +133,12 @@ CommandResponse dispatch_command(const nlohmann::json& req_json) {
 
     if (command == "certify_coin") {
         certifiers::CoinCertifyRequest creq;
-        if (!req_json.contains("denominations") || !req_json["denominations"].is_array()) {
-            return {
-                1,
-                {
-                    {"schema_version", "2.0"},
-                    {"command", "certify_coin"},
-                    {"status", "ERROR"},
-                    {"error_code", "INVALID_CONFIGURATION"},
-                    {"status_code", static_cast<int>(core::ErrorCode::INVALID_CONFIGURATION)},
-                    {"error", "Field 'denominations' integer array is required"}
-                }
-            };
-        }
-        for (const auto& item : req_json["denominations"]) {
-            if (!item.is_number_integer()) {
-                return {
-                    1,
-                    {
-                        {"schema_version", "2.0"},
-                        {"command", "certify_coin"},
-                        {"status", "ERROR"},
-                        {"error_code", "INVALID_CONFIGURATION"},
-                        {"status_code", static_cast<int>(core::ErrorCode::INVALID_CONFIGURATION)},
-                        {"error", "All coin denominations must be integers"}
-                    }
-                };
-            }
-            creq.denominations.push_back(item.get<int64_t>());
+        if (auto err = parse_int64_array(req_json, "denominations", "certify_coin", creq.denominations)) {
+            return *err;
         }
         auto res = certifiers::certify_coin_system(creq);
         if (!res.valid) {
-            return {
-                1,
-                {
-                    {"schema_version", "2.0"},
-                    {"command", "certify_coin"},
-                    {"status", "ERROR"},
-                    {"error_code", "INVALID_CONFIGURATION"},
-                    {"status_code", static_cast<int>(core::ErrorCode::INVALID_CONFIGURATION)},
-                    {"error", res.error_message}
-                }
-            };
+            return make_config_error("certify_coin", res.error_message);
         }
         return {0, certifiers::to_json_result(res)};
     }
@@ -187,6 +190,60 @@ CommandResponse dispatch_command(const nlohmann::json& req_json) {
                     {"error", res.error_message}
                 }
             };
+        }
+        return {0, certifiers::to_json_result(res)};
+    }
+
+    if (command == "coin_audit") {
+        std::vector<int64_t> denoms;
+        if (auto err = parse_int64_array(req_json, "denominations", "coin_audit", denoms)) {
+            return *err;
+        }
+        auto cert = certifiers::certify_coin_system({denoms});
+        if (!cert.valid) {
+            return make_config_error("coin_audit", cert.error_message);
+        }
+        int64_t max_stats_n = req_json.value("max_stats_n", int64_t{2000});
+        max_stats_n = std::clamp<int64_t>(max_stats_n, 1, 2000);
+        auto stats = certifiers::measure_coin_extra_cost(cert.denominations, max_stats_n);
+        nlohmann::json out = certifiers::to_json_result(cert);
+        out["command"] = "coin_audit";
+        out["average_extra_coins"] = stats.average_extra_coins;
+        out["max_extra_coins"] = stats.max_extra_coins;
+        out["failed_amounts_count"] = stats.failed_amounts_count;
+        out["stats_checked_range"] = stats.checked_range;
+        return {0, out};
+    }
+
+    if (command == "repair_coin") {
+        std::vector<int64_t> denoms;
+        if (auto err = parse_int64_array(req_json, "denominations", "repair_coin", denoms)) {
+            return *err;
+        }
+        auto rep = certifiers::repair_coin_system(denoms);
+        if (!rep.valid) {
+            return make_config_error("repair_coin", rep.error_message);
+        }
+        return {0, certifiers::to_json_result(rep)};
+    }
+
+    if (command == "atm_audit") {
+        certifiers::AtmAuditRequest areq;
+        if (auto err = parse_int64_array(req_json, "denominations", "atm_audit", areq.denominations)) {
+            return *err;
+        }
+        if (auto err = parse_int64_array(req_json, "counts", "atm_audit", areq.counts)) {
+            return *err;
+        }
+        areq.min_amount = req_json.value("min_amount", int64_t{100});
+        areq.max_amount = req_json.value("max_amount", int64_t{1500});
+        areq.step = req_json.value("step", int64_t{100});
+        areq.seed = req_json.value("seed", uint64_t{42});
+        areq.mc_trials = req_json.value("mc_trials", 50);
+
+        auto res = certifiers::audit_bounded_atm(areq);
+        if (!res.valid) {
+            return make_config_error("atm_audit", res.error_message);
         }
         return {0, certifiers::to_json_result(res)};
     }

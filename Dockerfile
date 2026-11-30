@@ -41,6 +41,7 @@ RUN groupadd -r -g 1001 greedybreaker \
 WORKDIR /app
 COPY --from=engine-builder --chown=greedybreaker:greedybreaker /build/out/bin/greedybreaker_cli /app/bin/greedybreaker_cli
 COPY --from=backend-builder --chown=greedybreaker:greedybreaker /build/backend/target/greedybreaker-backend-2.0.0.jar /app/app.jar
+COPY --chown=greedybreaker:greedybreaker data /app/reference-data
 RUN chmod 755 /app/bin/greedybreaker_cli
 
 ENV GREEDYBREAKER_ENGINE_PATH=/app/bin/greedybreaker_cli \

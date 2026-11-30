@@ -44,6 +44,7 @@ add_library(greedybreaker_core STATIC
     src/forensics/forensics.cpp
     src/certifiers/coin_certifier.cpp
     src/certifiers/matroid_certifier.cpp
+    src/certifiers/atm_simulator.cpp
     src/cli/command_router.cpp
 )
 

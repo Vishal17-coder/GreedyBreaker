@@ -76,6 +76,81 @@ struct MatroidCertifyResult {
 [[nodiscard]] CoinCertifyResult certify_coin_system(const CoinCertifyRequest& req);
 [[nodiscard]] nlohmann::json to_json_result(const CoinCertifyResult& r);
 
+// --- Tier 4: Coin Repair, Currency Statistics & Bounded ATM Simulator ---
+
+struct CoinAuditStats {
+    double average_extra_coins{0.0};
+    int64_t max_extra_coins{0};
+    int64_t failed_amounts_count{0};
+    int64_t checked_range{0};
+};
+
+struct CoinRepairResult {
+    bool valid{true};
+    std::string error_message;
+    std::vector<int64_t> original_denominations;
+    bool already_canonical{false};
+    std::optional<int64_t> added_denomination;
+    std::vector<int64_t> repaired_denominations;
+    int64_t candidates_tested{0};
+    std::string status; // "ALREADY_CANONICAL", "REPAIRED", "NO_SINGLE_REPAIR_IN_RANGE"
+};
+
+struct AtmAuditRequest {
+    std::vector<int64_t> denominations;
+    std::vector<int64_t> counts;
+    int64_t min_amount{100};
+    int64_t max_amount{1500};
+    int64_t step{100};
+    uint64_t seed{42};
+    int mc_trials{50};
+};
+
+struct AtmAmountOutcome {
+    int64_t amount{0};
+    bool greedy_feasible{false};
+    bool optimal_feasible{false};
+    int64_t greedy_notes{0};
+    int64_t optimal_notes{0};
+    int64_t extra_notes{0};
+    std::vector<int64_t> greedy_breakdown;
+    std::vector<int64_t> optimal_breakdown;
+    std::string outcome; // "OK", "GREEDY_FAILS_OPTIMAL_EXISTS", "EXTRA_NOTES", "BOTH_INFEASIBLE"
+};
+
+struct AtmMonteCarloPoint {
+    int64_t amount{0};
+    int trials_run{0};
+    int optimal_feasible_trials{0};
+    int greedy_failures{0};
+    double greedy_failure_rate{0.0};
+    double avg_extra_notes{0.0};
+};
+
+struct AtmAuditResult {
+    bool valid{true};
+    std::string error_message;
+    std::vector<int64_t> denominations;
+    std::vector<int64_t> counts;
+    int64_t min_amount{0};
+    int64_t max_amount{0};
+    int64_t step{100};
+    uint64_t seed{42};
+    int mc_trials{0};
+    int64_t greedy_fail_optimal_ok_count{0};
+    int64_t extra_note_count{0};
+    int64_t total_extra_notes{0};
+    std::vector<AtmAmountOutcome> outcomes;
+    std::vector<AtmMonteCarloPoint> monte_carlo;
+};
+
+[[nodiscard]] CoinAuditStats measure_coin_extra_cost(const std::vector<int64_t>& sorted_coins, int64_t max_n);
+[[nodiscard]] CoinRepairResult repair_coin_system(const std::vector<int64_t>& denominations);
+[[nodiscard]] nlohmann::json to_json_result(const CoinRepairResult& r);
+
+[[nodiscard]] AtmAuditResult audit_bounded_atm(const AtmAuditRequest& req);
+[[nodiscard]] nlohmann::json to_json_result(const AtmAuditResult& r);
+
 [[nodiscard]] MatroidCertifyResult certify_matroid_system(const MatroidCertifyRequest& req);
 [[nodiscard]] nlohmann::json to_json_result(const MatroidCertifyResult& r);
 

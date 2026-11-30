@@ -203,6 +203,21 @@ export function HomePage() {
                 </Link>
               </CardBody>
             </Card>
+
+            <Card>
+              <CardHeader>
+                <h3>5. Cash Machine &amp; Currency Lab</h3>
+                <span className="badge badge-warn">Real-World Audit</span>
+              </CardHeader>
+              <CardBody>
+                <p className="text-secondary text-sm mb-4">
+                  Audit world currencies (USD, EUR, INR, GBP, JPY, pre-1971 GBP), repair non-canonical coin sets, and simulate depleted ATM cassettes.
+                </p>
+                <Link to="/cash-machine" className="btn btn-secondary btn-sm">
+                  Open ATM Lab →
+                </Link>
+              </CardBody>
+            </Card>
           </div>
         </section>
 

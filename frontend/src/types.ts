@@ -518,3 +518,95 @@ export interface MatroidCertifyResponse {
   random_weight_trials: MatroidTrialSummary[];
   theorem: string;
 }
+
+export interface CurrencyAuditEntry {
+  code: string;
+  name: string;
+  category: string;
+  minor_unit: string;
+  source: string;
+  needs_verification: boolean;
+  denominations: number[];
+  verdict: 'CANONICAL' | 'NON_CANONICAL';
+  kozen_zaks_bound: number;
+  max_amount_checked: number;
+  amounts_checked: number;
+  smallest_counterexample: number | null;
+  greedy_coins: number[];
+  optimal_coins: number[];
+  greedy_count: number;
+  optimal_count: number;
+  gap: number;
+  average_extra_coins: number;
+  max_extra_coins: number;
+  failed_amounts_count: number;
+  stats_checked_range: number;
+  theorem: string;
+  complexity: string;
+}
+
+export interface CurrencyAuditResponse {
+  schema_version: string;
+  audited_count: number;
+  verification_notice: string;
+  currencies: CurrencyAuditEntry[];
+}
+
+export interface CurrencyRepairResponse {
+  schema_version: string;
+  command: string;
+  status: 'ALREADY_CANONICAL' | 'REPAIRED' | 'NO_SINGLE_REPAIR_IN_RANGE';
+  original_denominations: number[];
+  already_canonical: boolean;
+  added_denomination: number | null;
+  repaired_denominations: number[];
+  candidates_tested: number;
+}
+
+export interface AtmAuditRequest {
+  denominations: number[];
+  counts: number[];
+  minAmount: number;
+  maxAmount: number;
+  step: number;
+  seed: number;
+  mcTrials: number;
+}
+
+export interface AtmAmountOutcome {
+  amount: number;
+  greedy_feasible: boolean;
+  optimal_feasible: boolean;
+  greedy_notes: number;
+  optimal_notes: number;
+  extra_notes: number;
+  greedy_breakdown: number[];
+  optimal_breakdown: number[];
+  outcome: 'OK' | 'GREEDY_FAILS_OPTIMAL_EXISTS' | 'EXTRA_NOTES' | 'BOTH_INFEASIBLE';
+}
+
+export interface AtmMonteCarloPoint {
+  amount: number;
+  trials_run: number;
+  optimal_feasible_trials: number;
+  greedy_failures: number;
+  greedy_failure_rate: number;
+  avg_extra_notes: number;
+}
+
+export interface AtmAuditResponse {
+  schema_version: string;
+  command: string;
+  denominations: number[];
+  counts: number[];
+  min_amount: number;
+  max_amount: number;
+  step: number;
+  seed: number;
+  mc_trials: number;
+  greedy_fail_optimal_ok_count: number;
+  extra_note_count: number;
+  total_extra_notes: number;
+  outcomes: AtmAmountOutcome[];
+  monte_carlo: AtmMonteCarloPoint[];
+}

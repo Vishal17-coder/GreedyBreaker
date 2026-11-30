@@ -182,12 +182,13 @@ npm run dev
 | **One-Command Docker Demo & Health Check** | Verified | `Dockerfile`, `docker-compose.yml`, `HealthController.java`, `SpaWebConfig.java`, `HealthControllerTest`, live `docker compose up --build` (`uid=1001`, `exp-4648ff8d`) |
 | **Research Workbench UI (Light/Dark, Shell, Replay Player & SVG Charts)** | Verified | `frontend/src/index.css`, `ThemeProvider.tsx`, `Navigation.tsx`, `ReplayPlayer.tsx`, `Shared.tsx`, `oxlint` (`0/0`), `vitest` (`15/15`), `vite build` |
 | **Theory Certifiers (Kozen-Zaks Coin Systems & Edmonds-Rado Matroids)** | Verified | `coin_certifier.cpp`, `matroid_certifier.cpp`, `CertifierController.java`, `CertifierPage.tsx`, `test_certifiers.cpp` (`20,000` random systems), `CertifierControllerTest`, `certifier.test.tsx` |
+| **Cash Machine & World Currency Lab (Currencies, Repair, Bounded ATM DP & MC)** | Verified | `data/currencies.json` (`needs_verification: true`), `atm_simulator.cpp`, `CurrencyCatalogService.java`, `AtmAndCurrencyController.java`, `CashMachineLabPage.tsx`, `test_atm_currency.cpp`, `AtmAndCurrencyControllerTest`, `cashMachineLab.test.tsx` |
 
 ## 11. Current Verified Test Counts (Linux Container Baseline)
 
-- **C++20 Engine (`ctest`):** 57 / 57 tests passing (5,000-instance randomized brute-force cross-checks for every family, 20,000-system Kozen-Zaks cross-check, Matroid axiom/witness verifier, command router protocol, SHA-256 NIST vectors, minimizer, and minimal-witness forensics).
-- **Spring Boot Backend (`./mvnw test`):** 44 / 44 unit & E2E integration tests passing (live engine subprocess execution, `/api/v1/certify/*`, health readiness, SHA-256 tamper rejection, `/reproduce`, legacy `RANDOMIZED_SAMPLE` compatibility, deterministic explainer, prompt-safety isolation, and offline `MockProvider` E2E).
-- **React Frontend (`vitest --run`, `oxlint`, `tsc`, `vite build`):** 17 / 17 component/route/replay/certifier tests passing, 0 lint warnings/errors, clean production bundle.
+- **C++20 Engine (`ctest`):** 63 / 63 tests passing (5,000-instance randomized brute-force cross-checks for every family, 20,000-system Kozen-Zaks cross-check, Matroid axiom/witness verifier, currency audit/repair & bounded ATM Monte Carlo tests, command router protocol, SHA-256 NIST vectors, minimizer, and minimal-witness forensics).
+- **Spring Boot Backend (`./mvnw test`):** 47 / 47 unit & E2E integration tests passing (live engine subprocess execution, `/api/v1/certify/*`, `/api/v1/currencies/*`, `/api/v1/atm/audit`, health readiness, SHA-256 tamper rejection, `/reproduce`, legacy `RANDOMIZED_SAMPLE` compatibility, deterministic explainer, prompt-safety isolation, and offline `MockProvider` E2E).
+- **React Frontend (`vitest --run`, `oxlint`, `tsc`, `vite build`):** 19 / 19 component/route/replay/certifier/cash-machine tests passing, 0 lint warnings/errors, clean production bundle.
 
 ---
 
@@ -219,18 +220,19 @@ See [`docs/DEVIATIONS.md`](docs/DEVIATIONS.md) for a full log of algorithmic bou
 
 ```text
 GreedyBreaker/
+├── data/                         # Verified-schema reference datasets (currencies.json, needs_verification: true)
 ├── engine/                       # C++20 Algorithmic Engine
-│   ├── include/greedybreaker/    # Headers (core, sha256, problems, search, forensics, minimization)
+│   ├── include/greedybreaker/    # Headers (core, sha256, problems, search, forensics, minimization, certifiers)
 │   ├── src/                      # Implementations & CLI entrypoint
-│   └── tests/                    # GoogleTest suite (53 tests)
+│   └── tests/                    # GoogleTest suite (63 tests)
 ├── backend/                      # Spring Boot 3.3.4 Backend
 │   ├── mvnw, mvnw.cmd            # Portable Apache Maven Wrapper
 │   ├── src/main/java/            # Controllers, Services, Chat/Explainers, Entities, Repositories, DTOs
-│   └── src/test/java/            # Unit & E2E Integration tests (36 tests)
+│   └── src/test/java/            # Unit & E2E Integration tests (47 tests)
 ├── frontend/                     # React 19 + TypeScript + Vite Workbench
-│   ├── src/pages/                # Home, Experiments, NewExperiment, Detail, Problems, ProblemDetail, Docs
-│   ├── src/components/           # Navigation, StatusBadge, MetricCard, ExplanationPanel, Shared
-│   └── src/test/                 # Vitest + React Testing Library suite (11 tests)
+│   ├── src/pages/                # Home, Experiments, NewExperiment, Detail, Certifier, CashMachineLab, Problems, Docs
+│   ├── src/components/           # Navigation, ReplayPlayer, StatusBadge, ExplanationPanel, Shared
+│   └── src/test/                 # Vitest + React Testing Library suite (19 tests)
 ├── scripts/                      # Cross-platform Linux Docker build/test runners
 └── docs/                         # Specifications, deviations, and phase verification reports
 ```
