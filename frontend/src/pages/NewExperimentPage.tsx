@@ -100,7 +100,9 @@ function SearchSpaceForm({
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 'var(--space-4)' }}>
-      {fields.map(f => (
+      {fields.map(f => {
+        const fieldMin = f.key === 'time_range' ? 0 : 1;
+        return (
         <div key={f.key} className="card">
           <div className="card-body" style={{ padding: 'var(--space-4)' }}>
             <label className="form-label" style={{ marginBottom: 'var(--space-1)' }}>
@@ -114,9 +116,12 @@ function SearchSpaceForm({
                   id={`${f.key}-min`}
                   type="number"
                   className="input mono"
-                  value={space[f.key]?.min ?? 1}
-                  min={1}
-                  onChange={e => onChange(f.key, 'min', parseInt(e.target.value) || 1)}
+                  value={space[f.key]?.min ?? fieldMin}
+                  min={fieldMin}
+                  onChange={e => {
+                    const parsed = parseInt(e.target.value, 10);
+                    onChange(f.key, 'min', Number.isNaN(parsed) ? fieldMin : Math.max(fieldMin, parsed));
+                  }}
                 />
               </div>
               <span style={{ color: 'var(--color-text-tertiary)', marginTop: '18px' }}>–</span>
@@ -127,14 +132,18 @@ function SearchSpaceForm({
                   type="number"
                   className="input mono"
                   value={space[f.key]?.max ?? 10}
-                  min={space[f.key]?.min ?? 1}
-                  onChange={e => onChange(f.key, 'max', parseInt(e.target.value) || 1)}
+                  min={space[f.key]?.min ?? fieldMin}
+                  onChange={e => {
+                    const parsed = parseInt(e.target.value, 10);
+                    onChange(f.key, 'max', Number.isNaN(parsed) ? fieldMin : Math.max(fieldMin, parsed));
+                  }}
                 />
               </div>
             </div>
           </div>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

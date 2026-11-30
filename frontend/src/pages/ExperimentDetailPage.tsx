@@ -6,6 +6,7 @@ import { useParams, Link } from 'react-router-dom';
 import { experimentsApi, getErrorMessage } from '../api';
 import type {
   ExperimentDetail,
+  ExperimentStatus,
   ExecutionStatus,
   ExecutionResult,
   CounterexampleDTO,
@@ -33,6 +34,97 @@ import { formatDate, formatMs, formatNumber, formatValue } from '../utils/format
 
 type Tab = 'overview' | 'counterexample' | 'forensics' | 'evidence' | 'reproducibility';
 
+const NON_SUCCESS_TERMINAL_STATUSES: ReadonlySet<string> = new Set([
+  'SEARCH_INCOMPLETE',
+  'TIMED_OUT',
+  'FAILED',
+  'INVALID',
+  'CANCELLED',
+]);
+
+function getTerminalIssueInfo(status: string, executionResult: ExecutionResult | null) {
+  const sr = executionResult?.search_result;
+  const msg = sr?.status_message;
+  const evaluated = sr?.evaluated ?? sr?.instances_evaluated;
+  const spaceSize = sr?.space_size ?? sr?.estimated_space_size;
+  const progressSuffix =
+    evaluated != null && spaceSize != null && spaceSize > 0
+      ? ` Evaluated ${formatNumber(evaluated)} of ${formatNumber(spaceSize)} bounded instances (${(sr!.coverage_ratio * 100).toFixed(2)}%).`
+      : '';
+
+  switch (status) {
+    case 'SEARCH_INCOMPLETE':
+      return {
+        icon: '⚠',
+        title: 'Search Incomplete — Candidate Evaluation Cap Reached',
+        message: (msg || 'The exhaustive search reached its candidate limit before finishing the bounded search space.') + progressSuffix,
+        canRetry: true,
+      };
+    case 'TIMED_OUT':
+      return {
+        icon: '⏱',
+        title: 'Execution Timed Out',
+        message: (msg || 'The engine exceeded its wall-clock time budget before finishing.') + progressSuffix,
+        canRetry: true,
+      };
+    case 'FAILED':
+      return {
+        icon: '⛔',
+        title: 'Execution Failed',
+        message: msg || 'The engine execution terminated unexpectedly or encountered an internal error.',
+        canRetry: true,
+      };
+    case 'INVALID':
+      return {
+        icon: '⛔',
+        title: 'Invalid Experiment Configuration',
+        message: msg || 'This configuration failed validation checks and cannot be executed.',
+        canRetry: false,
+      };
+    case 'CANCELLED':
+    default:
+      return {
+        icon: 'ℹ',
+        title: 'Experiment Cancelled',
+        message: msg || 'Execution was cancelled before completion.',
+        canRetry: true,
+      };
+  }
+}
+
+function TerminalIssueEmptyState({
+  status,
+  executionResult,
+  onRetry,
+  retrying,
+}: {
+  status: string;
+  executionResult: ExecutionResult | null;
+  onRetry?: () => void;
+  retrying?: boolean;
+}) {
+  const info = getTerminalIssueInfo(status, executionResult);
+  return (
+    <EmptyState
+      icon={info.icon}
+      title={info.title}
+      message={info.message}
+      actions={
+        <div className="flex gap-3 justify-center flex-wrap">
+          {info.canRetry && onRetry && (
+            <button className="btn btn-primary" onClick={onRetry} disabled={retrying}>
+              {retrying ? 'Retrying…' : '⟳ Retry Experiment'}
+            </button>
+          )}
+          <Link to="/experiments/new" className="btn btn-secondary">
+            Configure New Experiment
+          </Link>
+        </div>
+      }
+    />
+  );
+}
+
 // --- Helper to format instance for display --------------------------------
 function InstanceDisplay({ instance }: { instance: Record<string, unknown> | null }) {
   if (!instance) return <span className="text-secondary">No instance data</span>;
@@ -51,11 +143,17 @@ function InstanceDisplay({ instance }: { instance: Record<string, unknown> | nul
 function OverviewTab({
   experiment,
   executionResult,
+  counterexample,
   onSelectTab,
+  onRetry,
+  retrying,
 }: {
   experiment: ExperimentDetail;
   executionResult: ExecutionResult | null;
+  counterexample: CounterexampleDTO | null;
   onSelectTab: (tab: Tab) => void;
+  onRetry: () => void;
+  retrying: boolean;
 }) {
   const status = experiment.status;
   const summary = experiment.summary;
@@ -63,6 +161,9 @@ function OverviewTab({
 
   const hasCounterexample = status === 'COMPLETED' && summary?.has_counterexample;
   const noCounterexample = status === 'NO_COUNTEREXAMPLE';
+  const hasTerminalIssue = NON_SUCCESS_TERMINAL_STATUSES.has(status as ExperimentStatus);
+  const issueInfo = hasTerminalIssue ? getTerminalIssueInfo(status, executionResult) : null;
+  const witnessInstance = (counterexample?.minimal_instance ?? sr?.best_instance ?? null) as Record<string, unknown> | null;
 
   return (
     <div>
@@ -186,8 +287,35 @@ function OverviewTab({
         </div>
       )}
 
+      {hasTerminalIssue && issueInfo && (
+        <div
+          className={`alert ${status === 'FAILED' || status === 'INVALID' ? 'alert-danger' : 'alert-counterexample'}`}
+          style={{ marginBottom: 'var(--space-6)', padding: 'var(--space-6)' }}
+          role="alert"
+        >
+          <span className="alert-icon" aria-hidden="true" style={{ fontSize: '24px' }}>{issueInfo.icon}</span>
+          <div className="alert-content">
+            <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0 }}>{issueInfo.title}</h2>
+            <p className="text-sm text-secondary" style={{ marginTop: 'var(--space-2)' }}>{issueInfo.message}</p>
+            <div className="flex gap-3 flex-wrap" style={{ marginTop: 'var(--space-4)' }}>
+              {issueInfo.canRetry && (
+                <button className="btn btn-primary btn-sm" onClick={onRetry} disabled={retrying}>
+                  {retrying ? 'Retrying…' : '⟳ Retry Experiment'}
+                </button>
+              )}
+              <Link to="/experiments/new" className="btn btn-secondary btn-sm">
+                Configure New Experiment
+              </Link>
+              <button className="btn btn-secondary btn-sm" onClick={() => onSelectTab('evidence')}>
+                View Search Evidence & Bounds →
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Discovered Counterexample Instance immediately in overview */}
-      {hasCounterexample && sr?.best_instance && (
+      {hasCounterexample && witnessInstance && (
         <div className="card" style={{ marginBottom: 'var(--space-6)' }}>
           <div className="card-header">
             <h2>Discovered Counterexample Instance (Minimal Witness)</h2>
@@ -196,7 +324,7 @@ function OverviewTab({
             <p className="text-secondary text-sm" style={{ marginBottom: 'var(--space-4)' }}>
               Problem instance parameters that induced the suboptimality verified above:
             </p>
-            <InstanceDisplay instance={sr.best_instance as Record<string, unknown>} />
+            <InstanceDisplay instance={witnessInstance} />
           </div>
         </div>
       )}
@@ -259,10 +387,14 @@ function CounterexampleTab({
   cx,
   status,
   executionResult,
+  onRetry,
+  retrying,
 }: {
   cx: CounterexampleDTO | null;
   status: string;
   executionResult: ExecutionResult | null;
+  onRetry: () => void;
+  retrying: boolean;
 }) {
   if (status === 'NO_COUNTEREXAMPLE') {
     return (
@@ -274,7 +406,29 @@ function CounterexampleTab({
     );
   }
 
-  if (!cx) return <LoadingPage message="Loading counterexample data…" />;
+  if (!cx && NON_SUCCESS_TERMINAL_STATUSES.has(status)) {
+    return (
+      <TerminalIssueEmptyState
+        status={status}
+        executionResult={executionResult}
+        onRetry={onRetry}
+        retrying={retrying}
+      />
+    );
+  }
+
+  if (!cx) {
+    if (isTerminalStatus(status as ExperimentStatus)) {
+      return (
+        <EmptyState
+          icon="ℹ"
+          title="Counterexample Data Unavailable"
+          message="No minimized counterexample artifact was returned for this completed run."
+        />
+      );
+    }
+    return <LoadingPage message="Loading counterexample data…" />;
+  }
 
   if (!cx.has_counterexample) {
     return (
@@ -452,7 +606,19 @@ function CounterexampleTab({
 }
 
 // --- Forensics Tab --------------------------------------------------------
-function ForensicsTab({ report, status }: { report: ForensicReport | null; status: string }) {
+function ForensicsTab({
+  report,
+  status,
+  executionResult,
+  onRetry,
+  retrying,
+}: {
+  report: ForensicReport | null;
+  status: string;
+  executionResult: ExecutionResult | null;
+  onRetry: () => void;
+  retrying: boolean;
+}) {
   if (status === 'NO_COUNTEREXAMPLE') {
     return (
       <EmptyState
@@ -463,7 +629,29 @@ function ForensicsTab({ report, status }: { report: ForensicReport | null; statu
     );
   }
 
-  if (!report) return <LoadingPage message="Loading forensic report…" />;
+  if (!report && NON_SUCCESS_TERMINAL_STATUSES.has(status)) {
+    return (
+      <TerminalIssueEmptyState
+        status={status}
+        executionResult={executionResult}
+        onRetry={onRetry}
+        retrying={retrying}
+      />
+    );
+  }
+
+  if (!report) {
+    if (isTerminalStatus(status as ExperimentStatus)) {
+      return (
+        <EmptyState
+          icon="ℹ"
+          title="Forensic Report Unavailable"
+          message="No forensic divergence report was generated for this run."
+        />
+      );
+    }
+    return <LoadingPage message="Loading forensic report…" />;
+  }
 
   const trace = report.greedy_trace;
 
@@ -827,6 +1015,22 @@ function ReproducibilityTab({
                 <td className="text-secondary text-sm">Created At</td>
                 <td className="mono">{formatDate(experiment.created_at)}</td>
               </tr>
+              {(executionResult?.search_result?.integrity_hash ?? experiment.summary?.integrity_hash) && (
+                <tr>
+                  <td className="text-secondary text-sm">Integrity Hash (SHA-256)</td>
+                  <td className="mono text-xs" style={{ wordBreak: 'break-all' }}>
+                    {executionResult?.search_result?.integrity_hash ?? experiment.summary?.integrity_hash}
+                  </td>
+                </tr>
+              )}
+              {(executionResult?.search_result?.result_digest ?? experiment.summary?.result_digest) && (
+                <tr>
+                  <td className="text-secondary text-sm">Result Digest (SHA-256)</td>
+                  <td className="mono text-xs" style={{ wordBreak: 'break-all' }}>
+                    {executionResult?.search_result?.result_digest ?? experiment.summary?.result_digest}
+                  </td>
+                </tr>
+              )}
               {experiment.parent_experiment_id && (
                 <tr>
                   <td className="text-secondary text-sm">Parent Experiment</td>
@@ -861,6 +1065,11 @@ function ReproducibilityTab({
                 <div className="text-sm" style={{ marginTop: 'var(--space-2)' }}>
                   {reproductionResult.match_summary}
                 </div>
+                {reproductionResult.hash_verified !== undefined && (
+                  <div className="text-xs mono" style={{ marginTop: 'var(--space-2)' }}>
+                    SHA-256 Hash Check: {reproductionResult.hash_verified ? 'VERIFIED' : 'MISMATCH'}
+                  </div>
+                )}
                 <div className="text-sm" style={{ marginTop: 'var(--space-2)' }}>
                   Reproduction experiment:{' '}
                   <Link
@@ -1032,31 +1241,50 @@ export function ExperimentDetailPage() {
   const [reproducing, setReproducing] = useState(false);
   const [reproductionResult, setReproductionResult] = useState<ReproductionResult | null>(null);
   const [reproductionError, setReproductionError] = useState('');
+  const [retrying, setRetrying] = useState(false);
+
+  const fetchAllData = useCallback(async (expId: string) => {
+    const exp = await experimentsApi.get(expId);
+    if (isTerminalStatus(exp.status)) {
+      const [result, cx, fr] = await Promise.all([
+        experimentsApi.getResult(expId).catch(() => null),
+        exp.status === 'COMPLETED' ? experimentsApi.getCounterexample(expId).catch(() => null) : Promise.resolve(null),
+        exp.status === 'COMPLETED' ? experimentsApi.getForensics(expId).catch(() => null) : Promise.resolve(null),
+      ]);
+      return { exp, result, cx, fr, statusSnapshot: null as ExecutionStatus | null };
+    }
+    const statusSnapshot = isRunning(exp.status)
+      ? await experimentsApi.getStatus(expId).catch(() => null)
+      : null;
+    return { exp, result: null, cx: null, fr: null, statusSnapshot };
+  }, []);
+
+  const applyFetchedData = useCallback((payload: Awaited<ReturnType<typeof fetchAllData>>) => {
+    setExperiment(payload.exp);
+    setExecutionResult(payload.result);
+    setCounterexample(payload.cx);
+    setForensics(payload.fr);
+    if (payload.statusSnapshot) {
+      setExecutionStatus(payload.statusSnapshot);
+    }
+  }, []);
 
   // Initial load
   useEffect(() => {
     if (!id) return;
-    experimentsApi.get(id)
-      .then(async (exp) => {
-        setExperiment(exp);
-        if (isTerminalStatus(exp.status)) {
-          // Load results
-          await Promise.all([
-            experimentsApi.getResult(id).then(setExecutionResult).catch(() => {}),
-            exp.status === 'COMPLETED'
-              ? experimentsApi.getCounterexample(id).then(setCounterexample).catch(() => {})
-              : Promise.resolve(),
-            exp.status === 'COMPLETED'
-              ? experimentsApi.getForensics(id).then(setForensics).catch(() => {})
-              : Promise.resolve(),
-          ]);
-        } else if (isRunning(exp.status)) {
-          await experimentsApi.getStatus(id).then(setExecutionStatus);
-        }
+    let active = true;
+    fetchAllData(id)
+      .then((payload) => {
+        if (active) applyFetchedData(payload);
       })
-      .catch(e => setError(getErrorMessage(e)))
-      .finally(() => setLoading(false));
-  }, [id]);
+      .catch(e => {
+        if (active) setError(getErrorMessage(e));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [id, fetchAllData, applyFetchedData]);
 
   // Poll while running
   useEffect(() => {
@@ -1069,22 +1297,8 @@ export function ExperimentDetailPage() {
         setExecutionStatus(status);
         if (isTerminalStatus(status.status)) {
           clearInterval(interval);
-          // Reload full experiment
-          const exp = await experimentsApi.get(id);
-          setExperiment(exp);
-          if (status.status === 'COMPLETED') {
-            const [result, cx, fr] = await Promise.all([
-              experimentsApi.getResult(id),
-              experimentsApi.getCounterexample(id),
-              experimentsApi.getForensics(id),
-            ]);
-            setExecutionResult(result);
-            setCounterexample(cx);
-            setForensics(fr);
-          } else {
-            const result = await experimentsApi.getResult(id);
-            setExecutionResult(result);
-          }
+          const payload = await fetchAllData(id);
+          applyFetchedData(payload);
         }
       } catch {
         clearInterval(interval);
@@ -1092,7 +1306,22 @@ export function ExperimentDetailPage() {
     }, 2000);
 
     return () => clearInterval(interval);
-  }, [id, experiment]);
+  }, [id, experiment, fetchAllData, applyFetchedData]);
+
+  const handleRetry = useCallback(async () => {
+    if (!id) return;
+    setRetrying(true);
+    setError('');
+    try {
+      await experimentsApi.run(id);
+      const payload = await fetchAllData(id);
+      applyFetchedData(payload);
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setRetrying(false);
+    }
+  }, [id, fetchAllData, applyFetchedData]);
 
   const handleReproduce = useCallback(async () => {
     if (!id) return;
@@ -1168,17 +1397,36 @@ export function ExperimentDetailPage() {
             <div style={{ marginTop: 'var(--space-6)' }}>
               {tab === 'overview' && (
                 <div id="tabpanel-overview" role="tabpanel" aria-labelledby="tab-overview">
-                  <OverviewTab experiment={experiment} executionResult={executionResult} onSelectTab={setTab} />
+                  <OverviewTab
+                    experiment={experiment}
+                    executionResult={executionResult}
+                    counterexample={counterexample}
+                    onSelectTab={setTab}
+                    onRetry={handleRetry}
+                    retrying={retrying}
+                  />
                 </div>
               )}
               {tab === 'counterexample' && (
                 <div id="tabpanel-counterexample" role="tabpanel" aria-labelledby="tab-counterexample">
-                  <CounterexampleTab cx={counterexample} status={experiment.status} executionResult={executionResult} />
+                  <CounterexampleTab
+                    cx={counterexample}
+                    status={experiment.status}
+                    executionResult={executionResult}
+                    onRetry={handleRetry}
+                    retrying={retrying}
+                  />
                 </div>
               )}
               {tab === 'forensics' && (
                 <div id="tabpanel-forensics" role="tabpanel" aria-labelledby="tab-forensics">
-                  <ForensicsTab report={forensics} status={experiment.status} />
+                  <ForensicsTab
+                    report={forensics}
+                    status={experiment.status}
+                    executionResult={executionResult}
+                    onRetry={handleRetry}
+                    retrying={retrying}
+                  />
                 </div>
               )}
               {tab === 'evidence' && (

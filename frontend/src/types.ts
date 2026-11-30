@@ -75,8 +75,9 @@ export interface KnapsackSearchSpace {
 }
 
 export interface ActivitySelectionSearchSpace {
-  interval_count: { min: number; max: number };
-  coordinate_range: { min: number; max: number };
+  activity_count: { min: number; max: number };
+  time_range: { min: number; max: number };
+  duration_range: { min: number; max: number };
 }
 
 export interface FractionalKnapsackSearchSpace {
@@ -145,6 +146,8 @@ export interface ExperimentSummaryStats {
   counterexamples_count: number;
   instances_evaluated: number;
   worst_gap: number;
+  integrity_hash?: string;
+  result_digest?: string;
 }
 
 export interface ExperimentDetail {
@@ -255,6 +258,8 @@ export interface EngineSearchResult {
   best_greedy: EngineGreedyResult | null;
   best_oracle: EngineOracleResult | null;
   best_verification: EngineVerificationResult | null;
+  integrity_hash?: string;
+  result_digest?: string;
   reproducibility_token: Record<string, unknown> | null;
 }
 
@@ -302,6 +307,11 @@ export interface ReproductionResult {
   original_experiment_id: string;
   status: ExperimentStatus;
   is_deterministic_match: boolean;
+  hash_verified?: boolean;
+  original_integrity_hash?: string;
+  reproduction_integrity_hash?: string;
+  original_result_digest?: string;
+  reproduction_result_digest?: string;
   match_summary: string;
   created_at: string;
 }
