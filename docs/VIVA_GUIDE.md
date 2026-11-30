@@ -1,74 +1,117 @@
-# GreedyBreaker Viva & Demo Guide
+# GreedyBreaker — Viva & Demo Guide
 
-> Living guide updated alongside every green tier on branch `extraordinary-v3`.
+> **Grounded Strictly in Verified Features:** Every route, command, dataset, and test count below matches the verified `extraordinary-v3` codebase and Linux Docker test results (`79` engine, `52` backend, `25` frontend).
 
 ---
 
-## Demo-Day Checklist (Critical Before Presenting)
+## 1. Pre-Demo Checklist (Demo Day)
 
-1. **Start Docker Desktop first** and wait until the Linux container engine reports ready (`docker info`).
-2. **Pre-build the single-container image while online:**
+1. Confirm Docker Desktop / daemon is running cleanly.
+2. Start full stack from repo root with:
    ```bash
-   docker compose build
+   docker compose up -d --build
    ```
-   This caches CMake/Ninja/GCC, Maven dependencies, npm packages, and the multi-stage runtime image `greedybreaker-greedybreaker` so demo day works with **zero internet access**.
-3. **Test offline before the viva:**
-   - Start with `docker compose up -d` (no internet required once built; optional `GEMINI_API_KEY` stays commented out in `docker-compose.yml`).
-   - Verify container health becomes `(healthy)`: `docker compose ps` and `curl http://localhost:8080/api/v1/health` (`{"status":"UP","engine":"UP","database":"UP"}`).
-   - Open **http://localhost:8080**, verify `/api/v1/problems` loads all problem families, and run a `coin_change` experiment with denominations `[1, 3, 4]` and target `6`.
-   - Restart cleanly (`docker compose restart`) and confirm the experiment remains saved in named volume `greedybreaker_db`.
+   Wait for `/api/v1/health` (`{"status":"UP","engine":"UP","database":"UP"}`). AI chat remains **off by default** (`GREEDYBREAKER_CHAT_ENABLED=false`) — zero API keys or external network calls needed.
+3. Open `http://localhost:8080` in Chrome/Edge (note: pre-verify persistent H2 volume `greedybreaker_db` if resetting state via `docker compose down -v`).
+4. Keep `scripts/test-linux.ps1` / `scripts/test-linux.sh` ready as offline proof of the 156 automated checks (`79 + 52 + 25`).
 
 ---
 
-## Architecture Quick Reference
+## 2. 5-Minute Live Viva Demo Script
 
-- **C++20 Discovery Engine (`engine/`):** Executes search (`EXHAUSTIVE`, `RANDOMIZED`, `GUIDED`, `HYBRID`), independent exact oracles, 1-minimal delta-debugging minimization, forensic divergence tracing, and FIPS 180-4 SHA-256 digests (`engine/src/core/sha256.cpp`).
-- **Spring Boot Backend (`backend/`):** Validates bounds (`ExperimentValidator.java`), runs the engine subprocess (`EngineProcessSupervisor.java`), persists runs in H2/JPA, enforces SHA-256 tamper rejection (`ExperimentService.java`, `ReproducibilityService.java`), and serves `/api/v1` plus optional feature-flagged AI explanations (`ChatService.java`).
-- **React 19 Workbench (`frontend/`):** Guided experiment creation, counterexample/forensics views, reproducibility digest verification, and deterministic result explanations (`ExplanationPanel.tsx`).
+- **0:00–0:45 — Overview & Live Health (`/`):**
+  - Open `/` (`HomePage.tsx`) showing live telemetry across **7 Problem Families**, H2-backed experiments, and SHA-256 deterministic audit trail. Mention `/api/v1/health` verifies both the compiled C++20 `greedybreaker_cli` binary and database connectivity live.
+- **0:45–1:45 — End-to-End Discovery, Minimization & Forensics (`/experiments/new` -> `/experiments/:id`):**
+  - Click **Launch Counterexample Search**, choose `bin_packing` (or `coin_change`), select `first_fit_decreasing`, `held_karp_exact`, strategy `GUIDED`.
+  - Submit and run -> inspect **Minimal Witness** (`[5, 4, 4, 3, 2, 2]` @ `C=10`: greedy `3` bins vs DP `2` bins), step through the divergence trace using **`ReplayPlayer`**, check **Always-On Deterministic Explanation**, and click **Export Minimal Witness** -> switch between `JSON`, `LaTeX`, and `GoogleTest Regression` (`Tier 7`).
+  - Click **Reproduce** -> confirm identical SHA-256 `integrity_hash` and `result_digest`.
+- **1:45–2:45 — Theory Certifiers (`/certifier`):**
+  - **Coin Certifier:** Certify `{1, 5, 10, 25}` -> `CANONICAL` via full Kozen-Zaks bound `< 35`. Switch to `{1, 3, 4}` -> `NON_CANONICAL` with counterexample `6` (`4+1+1` vs `3+3`).
+  - **Matroid Certifier:** Run `3-Edge Path Matchings` -> fails Exchange Axiom (`A={e2}`, `B={e1,e3}`), constructs witness weights `[k+1, k+2, k+1]` forcing greedy `3` vs optimal `4`, alongside 25 random trials and `Graphic Matroid K4` (`MATROID`, `100%` trial agreement).
+- **2:45–3:45 — Cash Machine & World Currency Lab (`/cash-machine`):**
+  - **World Currencies:** Inspect live Kozen-Zaks audit of `USD`, `EUR`, `INR`, `GBP`, `JPY` (`CANONICAL`), historical `GBP_PRE_1971` (`NON_CANONICAL` at `48d`), and `SYNTH_134` — pointing out explicit `source` and `needs_verification: true` labels. Click **Repair System** on `{1,3,4}` -> adds `+2` yielding `{1,2,3,4}` (`CANONICAL`).
+  - **ATM Simulator:** Click `Preset: 500×1, 200×3, 100×0 @ 600` -> shows `GREEDY_FAILS_OPTIMAL_EXISTS` (greedy takes `500` and stalls on `100`; bounded binary-split DP dispenses `3×200`), interactive trace replay, and seeded Monte Carlo customer-depletion chart.
+- **3:45–4:30 — Ratio Hunter, Complexity Lab & Failure Atlas (`/labs`, `/atlas`):**
+  - On `/labs`, click **Compare Density vs 1/2-Approx (Knapsack)**: plain `value_density_descending` ratio climbs large while `density_or_best_item` never exceeds the `2.0x` ceiling line. Switch to **Empirical Complexity Lab** and run `knapsack_01` to inspect median/IQR log-log OLS slopes + caveats.
+  - Open `/atlas` (`FailureAtlasPage.tsx`), filter by family or click **Launch Guided Search** permalink.
+- **4:30–5:00 — Honest Scope & Reproducibility Recap:**
+  - Summarize honest deviations (`docs/DEVIATIONS.md`): finite DP bounds (`N <= 16` Bin Packing, `U <= 20` Set Cover, `N <= 14` Huffman, `N <= 12` Matroid), `O(n^3)` Pearson coin certifier deferred, AI chat off by default (`greedybreaker.chat.enabled=false`) with `<<<STORED_ENGINE_DATA>>>` isolation.
 
 ---
 
-## Examiner Questions (Tier 0 Baseline)
+## 3. 25 Anticipated Viva / Examiner Questions & Answers
 
-1. **How do we know your exact oracles are independent from the greedy strategies they test?**
-   Each family solves the instance independently without invoking or branching to greedy code: Coin Change uses $O(KT)$ unbounded DP and BFS (`engine/src/problems/coin_change.cpp`), 0/1 Knapsack uses integer/scaled exact 1D DP or small-$N$ subset enumeration (`engine/src/problems/knapsack_01.cpp`), Activity Selection uses $O(N \log N)$ binary-search interval DP (`engine/src/problems/activity_selection.cpp`), Fractional Knapsack uses $O(N)$ deterministic weighted-median Lagrangian threshold selection + LP dual certificate (`engine/src/problems/fractional_knapsack.cpp`), and Huffman uses $O(3^N)$ subset DP (`engine/src/problems/huffman_coding.cpp`).
+1. **Q: Does any exact oracle ever call or share code with the greedy heuristic it checks?**
+   **A:** No. Each family in `engine/src/problems/*.cpp` implements an independent exact solver: Coin Change uses DP/BFS (`dp_exact`, `bfs_exact`), 0/1 Knapsack uses scaled 2D DP / $2^N$ search, Activity Selection uses weighted predecessor DP, Fractional Knapsack uses linear-time weighted-median Lagrangian + LP duality, Huffman uses $O(3^N)$ bitmask subset DP (`subset_dp_exact`), Set Cover uses $O(M \cdot 2^U)$ bitmask BFS, and Bin Packing uses $O(N \cdot 2^N)$ Subset DP (`held_karp_exact`). Wait-free fallback past exact caps marks `OracleConfidence::APPROXIMATION`, never `EXACT`, so `VerificationResult` never falsely certifies a counterexample.
 
-2. **Did replacing `2^N` knapsack brute-force with scaled DP slow down normal integer searches?**
-   No. Measuring `greedybreaker_cli` on Linux Release (`seed=42`, `max_candidates=5000`) shows `knapsack_01` stayed at parity (`90,284` vs `89,170` inst/s pre-P0.1) and `coin_change` improved (`186,409` vs `150,478` inst/s pre-P0.1), while rational-weight $N=22$ dropped from `4.34` inst/s (`2^22` brute force) to `522,530` inst/s (`docs/PHASE0_REPORT.md`, `docs/PROGRESS.md`).
+2. **Q: How is `EXHAUSTIVE` coverage guaranteed not to mislead when `max_candidates` or `max_time_ms` stops a search?**
+   **A:** In `engine/src/search/search_engine.cpp`, `coverage` is computed strictly after search completion: `EXHAUSTIVE` is emitted **only** when `state.exhausted_space && !time_limit_hit && !candidate_limit_hit && !early_stopped_any`, giving exact `coverage_ratio = 1.0`. An `EXHAUSTIVE` run that hits a cap or early-stops on `ANY` reports `PARTIAL`, and `RANDOMIZED`/`GUIDED`/`HYBRID` report `SAMPLED` (preserving `RANDOMIZED_SAMPLE` solely as a deprecated read alias in `SearchCoverage.java`).
 
-3. **When does `coverage = EXHAUSTIVE` appear vs `PARTIAL` or `SAMPLED`?**
-   `EXHAUSTIVE` is reported only when streaming enumeration finishes the entire bounded parameter space (`coverage_fraction = 1.0`). Stopping early (`ANY` mode counterexample found), hitting `max_candidates` (`SEARCH_INCOMPLETE`), or timing out (`TIMED_OUT`) during `EXHAUSTIVE` discloses `PARTIAL`. Sampling modes (`RANDOMIZED`, `GUIDED`, non-exhausted `HYBRID`) disclose `SAMPLED` (`SearchEngine.cpp`, `SearchEngineTest.CoverageCodePathsCapHitEarlyStopAndTimeout`).
+3. **Q: How do you test Fractional Knapsack when greedy density descending is provably optimal?**
+   **A:** `FractionalKnapsackProblem::solve_exact_lp` (`fractional_knapsack.cpp`) computes the exact Lagrangian multiplier $\lambda$ via $O(N)$ weighted median without sorting all items, proving LP strong duality. Breaking heuristics (`max_value_first`, `min_weight_first`) fail against this LP oracle, whereas `value_density_descending` acts as a regression check that zero false counterexamples are reported.
 
-4. **What does GreedyBreaker's reproducibility hashing guarantee, and what does it NOT guarantee?**
-   `integrity_hash` (canonical config + seed, excluding transient `experiment_id`) and `result_digest` (metrics + minimal witness) use standard FIPS 180-4 SHA-256 (`ReproducibilityService.java`, `sha256.cpp`) verified against NIST vectors (`""`, `"abc"`). They guarantee deterministic replay consistency and tamper detection (`ExperimentService.runExperiment` rejects tampered engine digests and `/reproduce` rejects tampered stored DB hashes), **not** public-key non-repudiation or HMAC authentication (`docs/DEVIATIONS.md`).
+4. **Q: Why does Huffman Coding cap `subset_dp_exact` at $N \le 14$ and Complexity Lab at $N \le 12$?**
+   **A:** Optimal prefix tree construction without Huffman's merge rule is verified independently by enumerating binary tree splits over subsets: $\sum \binom{N}{k} 2^k = O(3^N)$ (`huffman_coding.cpp`). At $N=14$, $3^{14} \approx 4.78\text{M}$ states; beyond $N=14$, exact mode marks `APPROXIMATION`. Complexity Lab caps interactive browser ladders at $N \le 12$ ($5.3 \times 10^5$ ops) so HTTP latency stays crisp.
 
-5. **What happens if old database rows or JSON payloads contain the legacy `RANDOMIZED_SAMPLE` coverage label?**
-   Both C++ deserialization (`engine/src/search/search_config.cpp`) and Java `SearchCoverage.fromString` (`SearchCoverage.java`, `ResultMappingTest`, `ExperimentEndToEndIntegrationTest`) map `"RANDOMIZED_SAMPLE"` to `SAMPLED` while retaining the deprecated JPA enum value for legacy database rows.
+5. **Q: Explain Kozen-Zaks canonicality certification in `coin_certifier.cpp`. Can checking up to $c_{n-1} + c_n - 1$ really certify *all* positive integers?**
+   **A:** Yes. By Kozen & Zaks (1994), if a denomination set $1 = c_1 < \dots < c_n$ fails greedy optimality on any positive integer, the *smallest* counterexample $x^*$ satisfies $c_3 + 1 < x^* < c_{n-1} + c_n$. Exhaustively comparing greedy coins vs exact unbounded DP across $[1, c_{n-1} + c_n - 1]$ is mathematically both necessary and sufficient for global canonicality. We cross-checked 20,000 randomized coin sets up to $2(c_{n-1} + c_n)$ in `test_certifiers.cpp`.
 
-6. **How is the single-container Docker demo packaged and secured (`Dockerfile`, `docker-compose.yml`)?**
-   A 4-stage `Dockerfile` builds `greedybreaker_cli` statically against `libstdc++`/`libgcc`, compiles the React bundle with Vite, embeds `dist/` into Spring Boot `classpath:/static/` (served via `SpaWebConfig.java` without shadowing `/api/**`), and runs as non-root `uid=1001` (`greedybreaker`) in `eclipse-temurin:21-jre`. `GET /api/v1/health` (`HealthController.java`) checks both engine binary executability and H2 database connectivity for the container `HEALTHCHECK`, while `greedybreaker_db` persists H2 state across restarts.
+6. **Q: Why isn't Pearson's $O(n^3)$ coin canonicality algorithm implemented instead?**
+   **A:** Documented in `docs/DEVIATIONS.md`: for `kMaxCoinDenomination <= 50,000` (covering real fiat minor units like EUR `20000`), $c_{n-1} + c_n < 100,000$ executes exact DP in under 1 ms in C++, giving complete witness diagnostics (`smallest_counterexample`, coin arrays) directly. Very large arbitrary integers ($c_n > 50,000$) remain outside engine validation bounds.
 
-7. **How does the Forensic Replay Player work without fabricating step-by-step oracle states?**
-   `ReplayPlayer.tsx` scrubs directly through `ForensicReport.greedy_trace.steps` captured by the C++20 engine, highlights `divergence_step_index`, displays `critical_greedy_action`, `optimal_alternative_action`, and `causal_consequence` at that step, and renders final greedy vs exact oracle solutions with an inline SVG objective comparison chart (`ReplayPlayer.tsx`, `workbenchUi.test.tsx`). Light/dark theme state persists safely via `try/catch`-guarded `localStorage` defaulting to `prefers-color-scheme` (`ThemeProvider.tsx`).
+7. **Q: How does `MatroidCertifier` prove a system is NOT a matroid beyond just printing "false"?**
+   **A:** `matroid_certifier.cpp` checks Non-Empty ($\emptyset \in \mathcal{I}$), Hereditary closure over $2^E$ ($n \le 12$), and all independent pairs $(A, B)$ with $|A| < |B|$. Upon an Exchange failure, it computes weights $w(e) = |A|+2$ on $A$ and $|A|+1$ on $B \setminus A$ ($0$ elsewhere), executes greedy selection and optimal subset scan on those weights, and returns the concrete failing gap plus 25 seeded random weight trials (`test_certifiers.cpp`).
 
-8. **Why does checking targets below $c_{n-1} + c_n$ suffice to certify canonical coin systems?**
-   By the Kozen-Zaks (1994) theorem, any coin system $1 = c_1 < \dots < c_n$ where greedy fails must have a smallest counterexample strictly below $c_{n-1} + c_n$ (`engine/src/certifiers/coin_certifier.cpp`, `POST /api/v1/certify/coin-system`). We verify every integer $1 \le x < c_{n-1} + c_n$ against exact $O(KT)$ DP and cross-validated the certifier over `20,000` seeded random systems up to twice the bound in `CoinCertifierTest`.
+8. **Q: Why does a canonical currency like INR or EUR still fail inside a physical ATM (`AtmAndCurrencyController` / `atm_simulator.cpp`)?**
+   **A:** Canonicality assumes **infinite coin/note supply**. Real ATMs have finite cassettes (`counts`). Once small cassettes run out—e.g. `500×1, 200×3, 100×0` for target `600`—greedy commits to `500`, leaving an unpayable residue `100` (`GREEDY_FAILS_OPTIMAL_EXISTS`), while exact bounded binary-split DP dispenses `3 × 200`.
 
-9. **How does the Matroid Certifier construct a guaranteed counterexample weighting when exchange fails?**
-   If $(A, B)$ violates exchange ($|A| = k < |B|$ and no $x \in B \setminus A$ preserves independence with $A$), assigning weight $k+2$ to $A$, $k+1$ to $B \setminus A$, and $0$ elsewhere forces descending greedy to lock into $A$ for value $k(k+2)$, whereas $B$ achieves at least $|B|(k+1) \ge (k+1)^2 > k(k+2)$ (`matroid_certifier.cpp`, tested on 3-edge path matchings `3` vs `4`).
+9. **Q: How does bounded ATM exact DP stay fast?**
+   **A:** `solve_bounded_atm_dp_all` (`atm_simulator.cpp`) applies binary-splitting (`1, 2, 4, ...` note bundles up to stock `counts[i]`) reducing $\sum u_i$ items to $\sum \lceil \log_2 u_i \rceil$ 0/1 bundles, solving all grid amounts up to `max_amount <= 50,000` in a single pass.
 
+10. **Q: Are the entries in `data/currencies.json` guaranteed accurate central-bank policy?**
+    **A:** We disclose provenance honestly: every record carries explicit `"source"` text and `"needs_verification": true`, surfaced in both `GET /api/v1/currencies/audit` JSON and the `CashMachineLabPage.tsx` UI badge. Also withdrawn fractional coins (e.g., INR paise) mean base-1 rupee units are clearly noted in `"minor_unit"`.
 
+11. **Q: How does `repair_coin_system` work and when can it return `NO_SINGLE_REPAIR_IN_RANGE`?**
+    **A:** `repair_coin_system` tests candidate integer additions $d \in [2, \min(c_{n-1}+c_n, 250)]$ and returns the smallest $d$ for which `certify_coin_system` passes Kozen-Zaks (`{1,3,4}` -> `+2` -> `{1,2,3,4}`). Systems needing multiple new denominations or additions $> 250$ explicitly report `NO_SINGLE_REPAIR_IN_RANGE`.
 
+12. **Q: How does the `density_or_best_item` 1/2-approximation fix 0/1 Knapsack without dynamic programming?**
+    **A:** In `knapsack_01.cpp`, `density_or_best_item` takes the maximum of `value_density_descending` and the best feasible single item $i$ ($w_i \le W$). Since continuous LP OPT equals fractional prefix + at most one split item, either the prefix or that split item (alone!) captures $\ge OPT / 2$. Verified across 1,000 random stress cases and `ratio_hunt` (`<= 2.0x` ceiling).
 
-## Tier 4 Demo Cue — Real-World Cash Machine & Currency Lab (`/cash-machine`)
-- **World Currency Audit (`GET /api/v1/currencies/audit`):** Shows modern `USD`, `EUR`, `INR`, `GBP`, `JPY` proven `CANONICAL` via Kozen-Zaks `< c_{n-1}+c_n`, alongside historical `GBP_PRE_1971` (`{1,3,6,12,24,30,60}` failing at `48`: `30+12+6` vs `24+24`) and synthetic `{1,3,4}` failing at `6`. Every row explicitly surfaces `source` and `needs_verification: true`.
-- **Repair Engine (`POST /api/v1/currencies/repair`):** Clicking **Repair System** on `{1,3,4}` synthesizes minimal addition `+2` to produce `{1,2,3,4}` (`CANONICAL`).
-- **ATM Cassette Failure (`POST /api/v1/atm/audit`):** Click `Preset: 500×1, 200×3, 100×0 @ 600` to demonstrate `GREEDY_FAILS_OPTIMAL_EXISTS` (greedy takes `500`, gets stuck on `100`; exact binary-split DP dispenses `3×200`) with step replay and seeded Monte Carlo depletion plot.
+13. **Q: Does `ratio_hunt` prove the worst-case approximation ratio?**
+    **A:** No—it computes an empirical **lower bound** via seeded random-restart hill-climbing (`labs.cpp`). UI and JSON both display explicit disclaimers (`"Empirical seeded hill-climbing lower bound on worst-case ratio; NOT a formal mathematical proof."`).
 
-## Tier 5 Demo Cue — Ratio Hunter & Complexity Lab (`/labs`)
-- **Knapsack 1/2-Approx Contrast:** Click **Compare Density vs 1/2-Approx (Knapsack)** to show `value_density_descending` collapsing with large worst ratio (`OPT / Greedy`) while `density_or_best_item` never breaches the `2.0x` dashed ceiling line on the trajectory SVG.
-- **Empirical Scaling (`POST /api/v1/labs/complexity`):** Run the benchmark on `knapsack_01` (`N = 8..256`, `W = 12N`) or `fractional_knapsack` (`O(N log N)` greedy vs `O(N)` weighted-median LP) to inspect median/IQR doubling exponents alongside explicit noisy-slope caveats.
+14. **Q: Why use batching + median + IQR + caveats in `ComplexityLab` instead of raw single-run timers?**
+    **A:** Sub-microsecond greedy runs at small $N$ collide with OS timer granularity and scheduler jitter. `measure_median_and_iqr_ns` executes 2 warmup runs, batches up to 24 iterations per sample, computes median + IQR across `repeats`, and still warns explicitly about container CPU noise, caches, and coupled parameters ($W = 12N$, $T = 25K$).
 
-## Tier 6 Demo Cue — Set Cover & Bin Packing (`/experiments/new` & `/problems`)
-- **Set Cover Trap (`set_cover`):** Launch a `GUIDED` run with `universe_size=[5,7]`, `subset_count=[3,5]` — engine immediately isolates Chvatal's 3-subset counterexample (`{0,2,4}, {1,3,5}, {0,1,2,3}`), where `max_newly_covered` uses 3 subsets vs 2 optimal subsets.
-- **Bin Packing FFD/BFD Trap (`bin_packing`):** Launch a `GUIDED` run with `first_fit_decreasing` on `capacity=[9,11]`, `size=[2,6]` — discovers `[5,4,4,3,2,2]` at `C=10` where FFD/BFD/FF/NF all require 3 bins while exact subset DP achieves `{5,3,2} + {4,4,2}` = 2 bins.
+15. **Q: How does the Set Cover oracle solve optimally without greedy logic, and how did you verify it?**
+    **A:** `SetCoverProblem::solve_exact_dp` (`set_cover.cpp`) runs unweighted BFS over covered universe bitmasks $0 \dots 2^U - 1$ (`U <= 20`). Because every edge adds 1 subset, the first arrival at `(1 << U) - 1` is mathematically guaranteed minimum cardinality. `test_set_cover.cpp` cross-checks `3,500` random instances directly against independent $2^M$ exhaustive enumeration.
+
+16. **Q: Explain the Bin Packing exact DP state `(bins, load)` in `bin_packing.cpp`.**
+    **A:** For $N \le 16$, `dp[mask]` stores the lexicographically minimal pair `(bins_used, last_bin_load)` over subset `mask`. Every optimal bin partition can be ordered bin-by-bin as an item permutation, so minimizing `(bins, load)` over single-item transitions strictly finds the minimum number of bins without calling Next-Fit, First-Fit, FFD, or BFD. Cross-checked across `3,500` random cases in `test_bin_packing.cpp`.
+
+17. **Q: Give an exact 6-item Bin Packing counterexample where ALL 4 greedy heuristics fail.**
+    **A:** Capacity `C = 10`, items `[5, 4, 4, 3, 2, 2]` (total weight `20`): FFD and BFD sort descending and pack `5+4=9`, `4+3+2=9`, leaving `2` for **3 bins** (FF and NF also use 3 bins), whereas exact packing uses `{5, 3, 2}` and `{4, 4, 2}` in **2 bins** (`BinPackingTest.SixItemCap10BreaksNextFirstFfdAndBfdSimultaneously`).
+
+18. **Q: How does Delta-Debugging Minimization (`minimizer.cpp`) work?**
+    **A:** Starting from a verified counterexample, it iteratively tries deleting single coins / knapsack items / activities / Huffman symbols / Set Cover subsets / Bin Packing items and accepts a deletion only when `core::verify(objective, greedy, oracle).is_counterexample` remains `true` (and feasibility is preserved), achieving a verified **1-minimal** witness.
+
+19. **Q: Why run Forensics *after* Minimization rather than on the initial candidate?**
+    **A:** Minimization strips irrelevant decoy items first, so `ForensicAnalyzer::analyze` (`forensics.cpp`) localizes the exact divergence step on the compact minimal witness (`ForensicsTest.ForensicReportMatchesMinimizedInstanceNotUnminimizedCandidate`).
+
+20. **Q: What does the SHA-256 Reproducibility Token verify, and why did you audit it in Phase 0?**
+    **A:** Both C++ (`sha256.cpp`, tested against NIST FIPS 180-4 vectors) and Java (`ReproducibilityService.java` via `MessageDigest`) compute deterministic SHA-256 hashes over UTF-8-sorted canonical JSON: `integrity_hash` covers configuration/bounds/seed, and `result_digest` covers evaluation counts/gaps/minimal witness. Calling `ExperimentService` checks both digests on `/run` and `/reproduce` and throws `EngineExecutionException` on mismatch (`ExperimentServiceIntegrityTest`). Note: it is a deterministic content checksum, not a keyed HMAC signature against privileged DB administrators.
+
+21. **Q: How does Java execute the C++ engine safely on Linux and Windows without pipe deadlocks or timeouts?**
+    **A:** `EngineProcessSupervisor.java` reads `GREEDYBREAKER_ENGINE_PATH` / `EngineProperties` (OS-aware, no hard-coded `.exe` or paths), writes bounded JSON via stdin, closes stdin cleanly, drains stdout/stderr concurrently, enforces wall-clock timeouts (`Process#waitFor` + `destroyForcibly()`), and maps malformed/error engine outputs to structured API exceptions (`server.error.include-message=never`).
+
+22. **Q: Why does `.github/workflows/ci.yml` exist AND why did `scripts/test-linux.ps1` run everything inside Docker?**
+    **A:** Windows Smart App Control blocks unsigned freshly compiled C++ `.exe` and native `.node` binaries on the host workstation. `scripts/Dockerfile.engine-dev` + `scripts/test-linux.ps1` run GCC 14 + CMake + Ninja, Temurin JDK 21 + Maven, and Node 22 inside isolated Linux containers with separate build directories (`engine/build-linux`, `backend/target-linux`). `.github/workflows/ci.yml` mirrors those exact commands for GitHub Actions (authored locally; not yet triggered on GitHub).
+
+23. **Q: How is AI explanation kept safe against prompt injection, key leaks, and hallucinations?**
+    **A:** Disabled by default (`greedybreaker.chat.enabled=false`). `ChatContextBuilder` builds `<<<STORED_ENGINE_DATA>>>` strictly from validated stored DB fields—never forwarding free-text `name`/`description` or client prompts into system data. `GEMINI_API_KEY` stays strictly on the backend, rate-limited (10 req/min/IP), only `role: "user"` messages accepted, upstream failures fall back to deterministic `TemplateProvider`, and AI outputs carry **`AI-generated explanation, not a proof`**.
+
+24. **Q: How cleanly can `/api/v1` clients stay backward compatible with old experiments?**
+    **A:** Every new route (`/certify/*`, `/currencies/*`, `/atm/audit`, `/labs/*`, `/health`, `/chat/*`, `/explanation`) is purely additive. Engine JSON keeps `"schema_version": "2.0"` while routing legacy omitted `"command"` payloads to `"search"`, and `SearchCoverage` retains `"RANDOMIZED_SAMPLE"` as a backward-compatible read alias mapping cleanly onto `SAMPLED`.
+
+25. **Q: What could not be completed or verified dynamically, and where is it documented?**
+    **A:** `docs/DEVIATIONS.md` logs every boundary honestly: Pearson $O(n^3)$ coin test omitted (Kozen-Zaks handles `<= 50,000`), exact DP/BFS size ceilings (`U <= 20`, `N <= 16` Bin Packing, `N <= 14` Huffman, `n <= 12` Matroids), empirical Complexity Lab/Ratio Hunter non-proof disclaimers, `data/currencies.json` `needs_verification: true`, deferred custom Whitelist DSL / Weighted Interval Scheduling & TSP stretch items, and `.github/workflows/ci.yml` pending remote GitHub Actions execution.
