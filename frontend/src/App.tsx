@@ -6,6 +6,7 @@ import { NewExperimentPage } from './pages/NewExperimentPage';
 import { ExperimentDetailPage } from './pages/ExperimentDetailPage';
 import { ProblemsPage, ProblemDetailPage } from './pages/ProblemsPage';
 import { DocsPage } from './pages/DocsPage';
+import ChatWidget from './components/ChatWidget';
 
 export function AppRoutes() {
   return (
@@ -21,6 +22,7 @@ export function AppRoutes() {
         <Route path="/docs" element={<DocsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <ChatWidget />
     </div>
   );
 }
