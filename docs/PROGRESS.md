@@ -32,3 +32,36 @@ oxlint: Found 0 warnings and 0 errors (20 files, 207ms)
 vitest: Test Files 2 passed (2), Tests 11 passed (11) (1.97s)
 vite build: 37 modules transformed, built in 628ms
 ```
+
+---
+
+## Tier 1 — One-Command Docker Demo & Health Readiness
+
+- **Summary of Changes:**
+  - Added multi-stage [`Dockerfile`](../Dockerfile): Stage 1 builds C++20 `greedybreaker_cli` (`gcc:14` + CMake/Ninja, `-DBUILD_TESTING=OFF`, static libgcc/libstdc++); Stage 2 builds React 19 Vite bundle; Stage 3 copies `dist` into `backend/src/main/resources/static` and packages Spring Boot JAR; Stage 4 runs on `eclipse-temurin:21-jre` as non-root `uid=1001(greedybreaker)` with `GREEDYBREAKER_ENGINE_PATH=/app/bin/greedybreaker_cli` and `HEALTHCHECK`.
+  - Added [`docker-compose.yml`](../docker-compose.yml) (single service on `8080`, named `greedybreaker_db` volume for `/app/data/greedybreaker`, optional AI env vars commented out) and [`.dockerignore`](../.dockerignore).
+  - Added [`HealthController.java`](../backend/src/main/java/com/greedybreaker/controller/HealthController.java) (`GET /api/v1/health` and `/health`), [`SpaWebConfig.java`](../backend/src/main/java/com/greedybreaker/config/SpaWebConfig.java) (SPA history fallback without shadowing `/api/**`), [`HealthControllerTest.java`](../backend/src/test/java/com/greedybreaker/integration/HealthControllerTest.java), and `BUILD_TESTING` CMake option in [`engine/CMakeLists.txt`](../engine/CMakeLists.txt).
+
+- **Live Container Verification (`docker compose up -d --build`):**
+  - `docker compose exec -T greedybreaker id` -> `uid=1001(greedybreaker) gid=1001(greedybreaker)`
+  - `GET /api/v1/health` -> `{"status":"UP","engine":"UP","database":"UP"}` (`docker compose ps` -> `(healthy)`)
+  - `GET /api/v1/problems` -> returned all 5 problem families (`coin_change`, `knapsack_01`, `activity_selection`, `fractional_knapsack`, `huffman_coding`)
+  - `POST /api/v1/experiments` (`{1,3,4}`, target `6`) -> `exp-4648ff8d` (`CREATED`) -> `POST /run` -> `COMPLETED`: greedy `[4, 1, 1]` (3.0) vs exact DP `[3, 3]` (2.0), `integrity_hash=21de2de9...`, `result_digest=2de08028...`; verified `GET /` (`200`), `GET /experiments/exp-4648ff8d` (`200`), and DB persistence across `docker compose restart`.
+
+- **Real Command Output (`powershell -ExecutionPolicy Bypass -File scripts\test-linux.ps1`):**
+```text
+=== [Linux Engine] Running CTest ===
+100% tests passed, 0 tests failed out of 53
+Total Test time (real) =   3.19 sec
+
+=== [Linux Backend] Running Maven tests against Linux engine binary ===
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0 -- HealthControllerTest
+Tests run: 42, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS (Total time: 35.007 s)
+
+=== [Linux Frontend] Running npm ci, typecheck, lint, test, build ===
+oxlint: Found 0 warnings and 0 errors (20 files, 208ms)
+vitest: Test Files 2 passed (2), Tests 11 passed (11) (1.17s)
+vite build: 37 modules transformed, built in 547ms
+```
+

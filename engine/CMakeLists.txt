@@ -71,5 +71,8 @@ if(WIN32)
 endif()
 
 # Enable Testing
-enable_testing()
-add_subdirectory(tests)
+option(BUILD_TESTING "Build C++ unit test suite" ON)
+if(BUILD_TESTING)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

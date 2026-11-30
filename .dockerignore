@@ -1,0 +1,15 @@
+.git
+.env
+backend/.env
+engine/build/
+engine/build-*/
+engine/build-linux/
+backend/target/
+backend/target-linux/
+frontend/node_modules/
+frontend/dist/
+docs/PHASE0_REPORT.md
+CODE_REPORT.md
+*.log
+.vscode/
+.idea/

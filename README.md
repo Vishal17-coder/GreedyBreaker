@@ -107,7 +107,17 @@ Greedy Breaker enforces a strict three-tier decoupled architecture:
 
 ## 9. Build, Run & Test Instructions
 
-### Official Path: Docker / Linux Containers (Recommended & CI Standard)
+### One-Command Docker Demo (Quick Start)
+
+Run the full C++20 engine + Spring Boot backend + bundled React workbench in a single non-root container (`port 8080`, persistent H2 database volume, healthcheck enabled, AI off by default):
+
+```bash
+docker compose up --build
+```
+
+Then open **http://localhost:8080** in your browser (healthcheck: `http://localhost:8080/api/v1/health`).
+
+### Official Development Test Suite: Docker / Linux Containers
 
 > **Windows Smart App Control Notice:** Windows 11 machines with Smart App Control (`VerifiedAndReputablePolicyState`) enabled block execution of freshly built unsigned `.exe` binaries (`greedybreaker_cli.exe`, `greedybreaker_tests.exe`) and native `.node` addons (such as `oxlint`'s Windows binary). Running via **Docker Desktop (Linux containers)** or **WSL2 Ubuntu** avoids host application-control blocks without altering Windows security settings and keeps separate Linux build outputs (`engine/build-linux/`) cleanly isolated from Windows folders. `engine/scripts/sign_binary.ps1` is strictly optional and Windows-only; nothing in the build or test pipeline depends on it.
 
@@ -169,11 +179,12 @@ npm run dev
 | **FIPS 180-4 SHA-256 Digests, `/reproduce` & Tamper Rejection** | Verified | `engine/src/core/sha256.cpp`, `ReproducibilityService.java`, `ExperimentService.java`, `ReproducibilityServiceTest`, `ExperimentServiceIntegrityTest`, `ExperimentEndToEndIntegrationTest` |
 | **Pre-P0.1 vs `HEAD` Throughput Parity** | Verified | `docs/PROGRESS.md` (`knapsack_01`: `90,284` vs `89,170` inst/s; `coin_change`: `186,409` vs `150,478` inst/s) |
 | **Deterministic Explanations + Feature-Flagged AI (`advait2811` / H1–H10)** | Verified | `GET /api/v1/experiments/{id}/explanation`, `ChatFeatureFlagTest`, `ChatEnabledMockE2ETest`, `explanationPanel.test.tsx`, `docs/CHATBOT_INTEGRATION_REPORT.md` |
+| **One-Command Docker Demo & Health Check** | Verified | `Dockerfile`, `docker-compose.yml`, `HealthController.java`, `SpaWebConfig.java`, `HealthControllerTest`, live `docker compose up --build` (`uid=1001`, `exp-4648ff8d`) |
 
 ## 11. Current Verified Test Counts (Linux Container Baseline)
 
 - **C++20 Engine (`ctest`):** 53 / 53 tests passing (5,000-instance randomized brute-force cross-checks for every family, coverage paths, SHA-256 NIST vectors, minimizer, and minimal-witness forensics).
-- **Spring Boot Backend (`./mvnw test`):** 41 / 41 unit & E2E integration tests passing (live engine subprocess execution, SHA-256 tamper rejection, `/reproduce`, legacy `RANDOMIZED_SAMPLE` DB/JSON compatibility, `ANY` early-stop & timeout mapping, deterministic explainer, prompt-safety isolation, rate limiter, and offline `MockProvider` E2E).
+- **Spring Boot Backend (`./mvnw test`):** 42 / 42 unit & E2E integration tests passing (live engine subprocess execution, health readiness check, SHA-256 tamper rejection, `/reproduce`, legacy `RANDOMIZED_SAMPLE` DB/JSON compatibility, `ANY` early-stop & timeout mapping, deterministic explainer, prompt-safety isolation, rate limiter, and offline `MockProvider` E2E).
 - **React Frontend (`vitest --run`, `oxlint`, `tsc`, `vite build`):** 11 / 11 component/route tests passing, 0 lint warnings/errors, clean production bundle.
 
 ---

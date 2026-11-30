@@ -4,6 +4,22 @@
 
 ---
 
+## Demo-Day Checklist (Critical Before Presenting)
+
+1. **Start Docker Desktop first** and wait until the Linux container engine reports ready (`docker info`).
+2. **Pre-build the single-container image while online:**
+   ```bash
+   docker compose build
+   ```
+   This caches CMake/Ninja/GCC, Maven dependencies, npm packages, and the multi-stage runtime image `greedybreaker-greedybreaker` so demo day works with **zero internet access**.
+3. **Test offline before the viva:**
+   - Start with `docker compose up -d` (no internet required once built; optional `GEMINI_API_KEY` stays commented out in `docker-compose.yml`).
+   - Verify container health becomes `(healthy)`: `docker compose ps` and `curl http://localhost:8080/api/v1/health` (`{"status":"UP","engine":"UP","database":"UP"}`).
+   - Open **http://localhost:8080**, verify `/api/v1/problems` loads all problem families, and run a `coin_change` experiment with denominations `[1, 3, 4]` and target `6`.
+   - Restart cleanly (`docker compose restart`) and confirm the experiment remains saved in named volume `greedybreaker_db`.
+
+---
+
 ## Architecture Quick Reference
 
 - **C++20 Discovery Engine (`engine/`):** Executes search (`EXHAUSTIVE`, `RANDOMIZED`, `GUIDED`, `HYBRID`), independent exact oracles, 1-minimal delta-debugging minimization, forensic divergence tracing, and FIPS 180-4 SHA-256 digests (`engine/src/core/sha256.cpp`).
@@ -28,3 +44,7 @@
 
 5. **What happens if old database rows or JSON payloads contain the legacy `RANDOMIZED_SAMPLE` coverage label?**
    Both C++ deserialization (`engine/src/search/search_config.cpp`) and Java `SearchCoverage.fromString` (`SearchCoverage.java`, `ResultMappingTest`, `ExperimentEndToEndIntegrationTest`) map `"RANDOMIZED_SAMPLE"` to `SAMPLED` while retaining the deprecated JPA enum value for legacy database rows.
+
+6. **How is the single-container Docker demo packaged and secured (`Dockerfile`, `docker-compose.yml`)?**
+   A 4-stage `Dockerfile` builds `greedybreaker_cli` statically against `libstdc++`/`libgcc`, compiles the React bundle with Vite, embeds `dist/` into Spring Boot `classpath:/static/` (served via `SpaWebConfig.java` without shadowing `/api/**`), and runs as non-root `uid=1001` (`greedybreaker`) in `eclipse-temurin:21-jre`. `GET /api/v1/health` (`HealthController.java`) checks both engine binary executability and H2 database connectivity for the container `HEALTHCHECK`, while `greedybreaker_db` persists H2 state across restarts.
+
