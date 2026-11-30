@@ -338,6 +338,35 @@ export interface ApiError {
   timestamp?: string;
 }
 
+// --- Explanations & Chat --------------------------------------------------
+
+export interface ChatStatus {
+  enabled: boolean;
+  providerConfigured: boolean;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface ChatResponse {
+  experimentId: string;
+  reply: string;
+  source: 'LLM' | 'TEMPLATE';
+  disclaimer: string;
+}
+
+export interface ExplanationResponse {
+  experiment_id: string;
+  problem_type: string;
+  status: ExperimentStatus;
+  explanation: string;
+  sections: string[];
+  source: 'TEMPLATE';
+  disclaimer: string;
+}
+
 // --- UI Helpers -----------------------------------------------------------
 
 /** Whether an experiment status is in a terminal (final) state */

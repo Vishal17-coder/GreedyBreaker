@@ -1,5 +1,6 @@
 package com.greedybreaker.controller;
 
+import com.greedybreaker.chat.ChatService;
 import com.greedybreaker.dto.request.CreateExperimentRequest;
 import com.greedybreaker.dto.response.*;
 import com.greedybreaker.model.enums.ExperimentStatus;
@@ -18,9 +19,11 @@ import org.springframework.web.bind.annotation.*;
 public class ExperimentController {
 
     private final ExperimentService experimentService;
+    private final ChatService chatService;
 
-    public ExperimentController(ExperimentService experimentService) {
+    public ExperimentController(ExperimentService experimentService, ChatService chatService) {
         this.experimentService = experimentService;
+        this.chatService = chatService;
     }
 
     @PostMapping
@@ -67,6 +70,11 @@ public class ExperimentController {
     @GetMapping("/{id}/forensics")
     public ResponseEntity<ForensicReportDTO> getForensics(@PathVariable String id) {
         return ResponseEntity.ok(experimentService.getForensicReport(id));
+    }
+
+    @GetMapping("/{id}/explanation")
+    public ResponseEntity<ExplanationResponseDTO> getExplanation(@PathVariable String id) {
+        return ResponseEntity.ok(chatService.getDeterministicExplanation(id));
     }
 
     @PostMapping("/{id}/reproduce")

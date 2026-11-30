@@ -8,6 +8,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -51,6 +52,15 @@ public class GlobalExceptionHandler {
             err.getErrors().add("Engine stderr: " + ex.getStderr().trim());
         }
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(err);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorResponseDTO> handleResponseStatus(ResponseStatusException ex) {
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        String title = status != null ? status.getReasonPhrase() : "Request Error";
+        String detail = (ex.getReason() != null && !ex.getReason().isBlank()) ? ex.getReason() : title;
+        ErrorResponseDTO err = new ErrorResponseDTO(title, ex.getStatusCode().value(), detail);
+        return ResponseEntity.status(ex.getStatusCode()).body(err);
     }
 
     @ExceptionHandler(Exception.class)
