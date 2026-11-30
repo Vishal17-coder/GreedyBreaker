@@ -77,6 +77,10 @@ public class EngineOutputDTO {
         private EngineOracleResult bestOracle;
         @JsonProperty("best_verification")
         private EngineVerificationResult bestVerification;
+        @JsonProperty("integrity_hash")
+        private String integrityHash;
+        @JsonProperty("result_digest")
+        private String resultDigest;
         @JsonProperty("reproducibility_token")
         private JsonNode reproducibilityToken;
 
@@ -131,6 +135,10 @@ public class EngineOutputDTO {
         public void setBestOracle(EngineOracleResult bestOracle) { this.bestOracle = bestOracle; }
         public EngineVerificationResult getBestVerification() { return bestVerification; }
         public void setBestVerification(EngineVerificationResult bestVerification) { this.bestVerification = bestVerification; }
+        public String getIntegrityHash() { return integrityHash; }
+        public void setIntegrityHash(String integrityHash) { this.integrityHash = integrityHash; }
+        public String getResultDigest() { return resultDigest; }
+        public void setResultDigest(String resultDigest) { this.resultDigest = resultDigest; }
         public JsonNode getReproducibilityToken() { return reproducibilityToken; }
         public void setReproducibilityToken(JsonNode reproducibilityToken) { this.reproducibilityToken = reproducibilityToken; }
     }

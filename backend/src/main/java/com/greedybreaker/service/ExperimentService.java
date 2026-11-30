@@ -38,6 +38,7 @@ public class ExperimentService {
     private final ReproducibilityTokenRepository reproducibilityTokenRepository;
     private final ExperimentValidator validator;
     private final EngineProcessSupervisor engineSupervisor;
+    private final ReproducibilityService reproducibilityService;
     private final ObjectMapper objectMapper;
 
     public ExperimentService(ExperimentRepository experimentRepository,
@@ -47,6 +48,7 @@ public class ExperimentService {
                              ReproducibilityTokenRepository reproducibilityTokenRepository,
                              ExperimentValidator validator,
                              EngineProcessSupervisor engineSupervisor,
+                             ReproducibilityService reproducibilityService,
                              ObjectMapper objectMapper) {
         this.experimentRepository = experimentRepository;
         this.executionRepository = executionRepository;
@@ -55,6 +57,7 @@ public class ExperimentService {
         this.reproducibilityTokenRepository = reproducibilityTokenRepository;
         this.validator = validator;
         this.engineSupervisor = engineSupervisor;
+        this.reproducibilityService = reproducibilityService;
         this.objectMapper = objectMapper;
     }
 
@@ -184,6 +187,31 @@ public class ExperimentService {
         execution.setCoverageRatio(sr.getCoverageRatio());
         execution.setStatusCode(sr.getStatusCode());
         execution.setStatusMessage(sr.getStatusMessage());
+
+        String expectedIntegrityHash = reproducibilityService.computeIntegrityHash(experiment, cfg);
+        String engineIntegrityHash = sr.getIntegrityHash();
+        if (engineIntegrityHash == null || engineIntegrityHash.isBlank()) {
+            sr.setIntegrityHash(expectedIntegrityHash);
+        } else if (!expectedIntegrityHash.equals(engineIntegrityHash)) {
+            log.warn("Integrity hash mismatch for experiment {}: backend={} vs engine={}",
+                    experimentId, expectedIntegrityHash, engineIntegrityHash);
+        }
+        execution.setIntegrityHash(sr.getIntegrityHash());
+
+        JsonNode minimalInstNode = null;
+        if (sr.isHasCounterexample()) {
+            if (output.getMinimizationResult() != null && output.getMinimizationResult().getMinimalInstance() != null) {
+                minimalInstNode = output.getMinimizationResult().getMinimalInstance();
+            } else {
+                minimalInstNode = sr.getBestInstance();
+            }
+        }
+        String computedDigest = reproducibilityService.computeResultDigest(
+                sr.getInstancesEvaluated(), sr.getCounterexamplesFound(), sr.getWorstGap(), sr.getAverageGap(), minimalInstNode);
+        if (sr.getResultDigest() == null || sr.getResultDigest().isBlank()) {
+            sr.setResultDigest(computedDigest);
+        }
+        execution.setResultDigest(sr.getResultDigest());
 
         if (sr.getBestGreedy() != null && sr.getBestGreedy().getMetrics() != null) {
             execution.setExecutionTimeNs(sr.getBestGreedy().getMetrics().getExecutionTimeNs());
@@ -348,6 +376,8 @@ public class ExperimentService {
             sd.setCounterexamplesCount(lastExec.getCounterexamplesFound());
             sd.setInstancesEvaluated(lastExec.getInstancesEvaluated());
             sd.setWorstGap(lastExec.getWorstGap());
+            sd.setIntegrityHash(lastExec.getIntegrityHash());
+            sd.setResultDigest(lastExec.getResultDigest());
             dto.setSummary(sd);
         }
 
@@ -487,19 +517,38 @@ public class ExperimentService {
         // 2. Execute reproduction
         ExecutionResultDTO reproResult = runExperiment(reproId);
 
-        // 3. Compare with original execution
-        boolean matches = (originalExec.getInstancesEvaluated() == reproResult.getSearchResult().getInstancesEvaluated())
+        // 3. Compare with original execution including SHA-256 integrity_hash and result_digest
+        boolean metricsMatch = (originalExec.getInstancesEvaluated() == reproResult.getSearchResult().getInstancesEvaluated())
                 && (originalExec.getCounterexamplesFound() == reproResult.getSearchResult().getCounterexamplesFound())
                 && (Math.abs(originalExec.getWorstGap() - reproResult.getSearchResult().getWorstGap()) < 1e-9);
+
+        String origIntegrity = originalExec.getIntegrityHash() != null
+                ? originalExec.getIntegrityHash()
+                : reproducibilityService.computeIntegrityHash(original, origCfg);
+        String reproIntegrity = reproResult.getSearchResult().getIntegrityHash() != null
+                ? reproResult.getSearchResult().getIntegrityHash()
+                : reproducibilityService.computeIntegrityHash(reproduction, newCfg);
+
+        String origDigest = originalExec.getResultDigest();
+        String reproDigest = reproResult.getSearchResult().getResultDigest();
+        boolean hashVerified = origIntegrity.equals(reproIntegrity)
+                && origDigest != null
+                && origDigest.equals(reproDigest);
+        boolean matches = metricsMatch && hashVerified;
 
         ReproductionResultDTO dto = new ReproductionResultDTO();
         dto.setReproductionExperimentId(reproId);
         dto.setOriginalExperimentId(original.getId());
         dto.setStatus(reproduction.getStatus());
         dto.setDeterministicMatch(matches);
+        dto.setHashVerified(hashVerified);
+        dto.setOriginalIntegrityHash(origIntegrity);
+        dto.setReproductionIntegrityHash(reproIntegrity);
+        dto.setOriginalResultDigest(origDigest);
+        dto.setReproductionResultDigest(reproDigest);
         dto.setMatchSummary(matches
-                ? "Deterministic reproducibility verified: instances evaluated, counterexample count, and gap metrics matched the original identically."
-                : "Reproduction executed but metrics differed from original.");
+                ? "Deterministic reproducibility verified: SHA-256 integrity_hash, result_digest, and counterexample metrics matched identically."
+                : "Reproduction executed but SHA-256 digests or metrics differed from original.");
         dto.setCreatedAt(reproduction.getCreatedAt());
 
         return dto;

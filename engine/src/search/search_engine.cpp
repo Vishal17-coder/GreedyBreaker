@@ -59,12 +59,22 @@ bool is_valid_oracle_id(const std::string& problem_type, const std::string& oid)
 }
 
 std::string resolve_strategy_id(const std::string& problem_type, const std::string& sid) {
-    if (sid != "default") return sid;
+    if (sid != "default" && !sid.empty()) return sid;
     if (problem_type == "coin_change") return "largest_denomination_first";
     if (problem_type == "knapsack_01" || problem_type == "fractional_knapsack") return "value_density_descending";
     if (problem_type == "activity_selection") return "earliest_finish_time";
     if (problem_type == "huffman_coding") return "standard_huffman";
     return sid;
+}
+
+std::string resolve_oracle_id(const std::string& problem_type, const std::string& oid) {
+    if (oid != "default" && !oid.empty()) return oid;
+    if (problem_type == "coin_change" || problem_type == "knapsack_01" || problem_type == "activity_selection") {
+        return "dp_exact";
+    }
+    if (problem_type == "fractional_knapsack") return "continuous_lp_exact";
+    if (problem_type == "huffman_coding") return "subset_dp_exact";
+    return oid;
 }
 
 struct SearchRunState {
@@ -244,22 +254,27 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
     res.experiment_id = config.experiment_id;
     res.problem_type = config.problem_type;
     res.strategy_id = resolve_strategy_id(config.problem_type, config.strategy_id);
-    res.oracle_id = config.oracle_id;
+    res.oracle_id = resolve_oracle_id(config.problem_type, config.oracle_id);
     res.mode = config.mode;
     res.strategy = config.strategy;
 
+    res.integrity_hash = compute_integrity_hash(config, res.strategy_id, res.oracle_id);
+    nlohmann::json bounds = config.search_space.is_null() ? nlohmann::json::object() : config.search_space;
     res.reproducibility_token = nlohmann::json{
+        {"schema_version", "2.0"},
+        {"engine_version", "2.0.0"},
         {"experiment_id", config.experiment_id},
         {"problem_type", config.problem_type},
         {"strategy_id", res.strategy_id},
-        {"oracle_id", config.oracle_id},
+        {"oracle_id", res.oracle_id},
         {"mode", std::string(to_string(config.mode))},
         {"strategy", std::string(to_string(config.strategy))},
         {"random_seed", config.random_seed},
         {"max_candidates", config.max_candidates},
         {"max_time_ms", config.max_time_ms},
-        {"search_space", config.search_space},
-        {"engine_version", "2.0.0"}
+        {"search_space", bounds},
+        {"integrity_hash", res.integrity_hash},
+        {"result_digest", ""}
     };
 
     if (config.max_candidates == 0) {
@@ -757,6 +772,9 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
     } else {
         res.status = core::Status::OK();
     }
+
+    res.result_digest = compute_result_digest(res);
+    res.reproducibility_token["result_digest"] = res.result_digest;
 
     return res;
 }

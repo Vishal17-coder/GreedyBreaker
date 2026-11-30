@@ -75,6 +75,10 @@ int main(int argc, char* argv[]) {
             );
             final_output["minimization_result"] = min_res;
 
+            search_res.result_digest = search::compute_result_digest(search_res, min_res.minimal_instance);
+            search_res.reproducibility_token["result_digest"] = search_res.result_digest;
+            final_output["search_result"] = search_res;
+
             auto forensic_rep = forensics::ForensicAnalyzer::analyze_instance(
                 config.problem_type,
                 min_res.minimal_instance,

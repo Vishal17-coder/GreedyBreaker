@@ -9,6 +9,8 @@ import com.greedybreaker.model.enums.SearchCoverage;
 import com.greedybreaker.model.enums.SearchMode;
 import com.greedybreaker.model.enums.SearchStrategy;
 import com.greedybreaker.repository.ExperimentExecutionRepository;
+import com.greedybreaker.repository.ExperimentRepository;
+import com.greedybreaker.service.ReproducibilityService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -38,6 +40,12 @@ class ExperimentEndToEndIntegrationTest {
 
     @Autowired
     private ExperimentExecutionRepository executionRepository;
+
+    @Autowired
+    private ExperimentRepository experimentRepository;
+
+    @Autowired
+    private ReproducibilityService reproducibilityService;
 
     @Test
     @Order(1)
@@ -340,5 +348,55 @@ class ExperimentEndToEndIntegrationTest {
         assertEquals(HttpStatus.OK, detailRes.getStatusCode());
         assertNotNull(detailRes.getBody());
         assertEquals(10L, detailRes.getBody().getSummary().getInstancesEvaluated());
+    }
+
+    @Test
+    @Order(9)
+    @DisplayName("E2E: SHA-256 integrity_hash and result_digest verify across engine, backend, and /reproduce")
+    void testSha256IntegrityHashAndReproductionVerification() throws Exception {
+        CreateExperimentRequest req = new CreateExperimentRequest();
+        req.setName("Repro Hash E2E");
+        req.setProblemType(ProblemType.KNAPSACK_01);
+        req.setStrategyId("value_density_descending");
+        req.setOracleId("dp_exact");
+        req.setMode(SearchMode.WORST);
+        req.setStrategy(SearchStrategy.RANDOMIZED);
+        req.setRandomSeed(20260401L);
+        req.setMaxCandidates(120L);
+        req.setMaxTimeMs(5000L);
+        req.setSearchSpace(objectMapper.readTree("""
+            {
+                "item_count": { "min": 4, "max": 6 },
+                "weight_range": { "min": 1, "max": 12 },
+                "value_range": { "min": 5, "max": 35 },
+                "capacity_range": { "min": 10, "max": 20 }
+            }
+        """));
+
+        String origId = restTemplate.postForEntity("/api/v1/experiments", req, ExperimentSummaryDTO.class)
+                .getBody().getId();
+        ExecutionResultDTO origRun = restTemplate.postForEntity(
+                "/api/v1/experiments/" + origId + "/run", null, ExecutionResultDTO.class).getBody();
+        assertNotNull(origRun);
+        String origHash = origRun.getSearchResult().getIntegrityHash();
+        String origDigest = origRun.getSearchResult().getResultDigest();
+        assertNotNull(origHash);
+        assertEquals(64, origHash.length());
+        assertNotNull(origDigest);
+        assertEquals(64, origDigest.length());
+
+        var origExp = experimentRepository.findById(origId).orElseThrow();
+        String expectedJavaIntegrity = reproducibilityService.computeIntegrityHash(origExp, origExp.getConfiguration());
+        assertEquals(expectedJavaIntegrity, origHash);
+
+        ReproductionResultDTO repro = restTemplate.postForEntity(
+                "/api/v1/experiments/" + origId + "/reproduce", null, ReproductionResultDTO.class).getBody();
+        assertNotNull(repro);
+        assertTrue(repro.isDeterministicMatch());
+        assertTrue(repro.isHashVerified());
+        assertEquals(origHash, repro.getOriginalIntegrityHash());
+        assertEquals(origHash, repro.getReproductionIntegrityHash());
+        assertEquals(origDigest, repro.getOriginalResultDigest());
+        assertEquals(origDigest, repro.getReproductionResultDigest());
     }
 }

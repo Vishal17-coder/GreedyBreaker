@@ -36,8 +36,19 @@ struct SearchResult {
     core::OracleResult best_oracle;
     core::VerificationResult best_verification;
 
+    std::string integrity_hash;
+    std::string result_digest;
     nlohmann::json reproducibility_token;
 };
+
+[[nodiscard]] std::string compute_integrity_hash(
+    const SearchConfig& config,
+    const std::string& resolved_strategy_id,
+    const std::string& resolved_oracle_id);
+
+[[nodiscard]] std::string compute_result_digest(
+    const SearchResult& result,
+    const nlohmann::json& minimal_instance = nlohmann::json(nullptr));
 
 void to_json(nlohmann::json& j, const SearchResult& r);
 void from_json(const nlohmann::json& j, SearchResult& r);

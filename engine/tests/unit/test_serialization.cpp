@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "greedybreaker/core/sha256.hpp"
 #include "greedybreaker/serialization/json_adapters.hpp"
 #include "greedybreaker/search/search_result.hpp"
 
@@ -92,4 +93,20 @@ TEST(SerializationTest, SearchResultLegacyCoverageAliasDeserializesToSampled) {
     EXPECT_EQ(r2.estimated_space_size, 500ULL);
     EXPECT_EQ(r2.instances_evaluated, 100ULL);
     EXPECT_DOUBLE_EQ(r2.coverage_ratio, 0.2);
+}
+
+TEST(SerializationTest, Sha256MatchesNistTestVectorsAndCanonicalizesJson) {
+    // FIPS 180-4 / NIST CAVP standard test vectors
+    EXPECT_EQ(sha256_hex(""),
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    EXPECT_EQ(sha256_hex("abc"),
+              "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    EXPECT_EQ(sha256_hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+              "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+
+    nlohmann::json a = nlohmann::json::parse(R"({"b": 10.0, "a": {"y": 1.5000, "x": -0.0}})");
+    nlohmann::json b = nlohmann::json::parse(R"({"a": {"x": 0, "y": 1.5}, "b": 10})");
+    EXPECT_EQ(canonical_json(a), "{\"a\":{\"x\":0,\"y\":1.5},\"b\":10}");
+    EXPECT_EQ(canonical_json(a), canonical_json(b));
+    EXPECT_EQ(sha256_hex(canonical_json(a)), sha256_hex(canonical_json(b)));
 }

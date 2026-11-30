@@ -29,6 +29,7 @@ include_directories(
 
 # Core Static Library
 add_library(greedybreaker_core STATIC
+    src/core/sha256.cpp
     src/core/types.cpp
     src/core/verification_result.cpp
     src/problems/coin_change.cpp

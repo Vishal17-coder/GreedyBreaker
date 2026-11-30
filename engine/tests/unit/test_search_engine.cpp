@@ -108,9 +108,20 @@ TEST(SearchEngineTest, ReproducibilityWithIdenticalSeed) {
     cfg1.max_candidates = 100;
 
     SearchConfig cfg2 = cfg1;
+    cfg2.experiment_id = "different_experiment_id_same_config";
 
     auto res1 = SearchEngine::run(cfg1);
     auto res2 = SearchEngine::run(cfg2);
+
+    EXPECT_EQ(res1.integrity_hash.size(), 64U);
+    EXPECT_EQ(res1.result_digest.size(), 64U);
+    EXPECT_EQ(res1.integrity_hash, res2.integrity_hash);
+    EXPECT_EQ(res1.result_digest, res2.result_digest);
+
+    SearchConfig cfg3 = cfg1;
+    cfg3.random_seed = 987654322ULL;
+    auto res3 = SearchEngine::run(cfg3);
+    EXPECT_NE(res1.integrity_hash, res3.integrity_hash);
 
     EXPECT_EQ(res1.instances_evaluated, res2.instances_evaluated);
     EXPECT_EQ(res1.counterexamples_found, res2.counterexamples_found);

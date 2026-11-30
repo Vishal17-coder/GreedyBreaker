@@ -1,5 +1,6 @@
 #include "greedybreaker/search/search_config.hpp"
 #include "greedybreaker/search/search_result.hpp"
+#include "greedybreaker/core/sha256.hpp"
 #include "greedybreaker/serialization/json_adapters.hpp"
 
 namespace greedybreaker::search {
@@ -82,6 +83,8 @@ void to_json(nlohmann::json& j, const SearchResult& r) {
         {"coverage_ratio", r.coverage_ratio},
         {"coverage_fraction", r.coverage_ratio},
         {"has_counterexample", r.has_counterexample},
+        {"integrity_hash", r.integrity_hash},
+        {"result_digest", r.result_digest},
         {"reproducibility_token", r.reproducibility_token}
     };
     if (r.has_counterexample) {
@@ -90,6 +93,45 @@ void to_json(nlohmann::json& j, const SearchResult& r) {
         j["best_oracle"] = r.best_oracle;
         j["best_verification"] = r.best_verification;
     }
+}
+
+std::string compute_integrity_hash(
+    const SearchConfig& config,
+    const std::string& resolved_strategy_id,
+    const std::string& resolved_oracle_id)
+{
+    nlohmann::json bounds = config.search_space.is_null() ? nlohmann::json::object() : config.search_space;
+    nlohmann::json payload{
+        {"bounds", bounds},
+        {"engine_version", "2.0.0"},
+        {"limit", config.max_candidates},
+        {"mode", std::string(to_string(config.mode))},
+        {"oracle_id", resolved_oracle_id},
+        {"problem", config.problem_type},
+        {"schema_version", "2.0"},
+        {"seed", config.random_seed},
+        {"strategy", std::string(to_string(config.strategy))},
+        {"strategy_id", resolved_strategy_id}
+    };
+    return core::sha256_hex(core::canonical_json(payload));
+}
+
+std::string compute_result_digest(
+    const SearchResult& result,
+    const nlohmann::json& minimal_instance)
+{
+    nlohmann::json min_inst = nullptr;
+    if (result.has_counterexample) {
+        min_inst = minimal_instance.is_null() ? result.best_instance : minimal_instance;
+    }
+    nlohmann::json payload{
+        {"average_gap", result.average_gap},
+        {"counterexample_count", result.counterexamples_found},
+        {"instances_evaluated", result.instances_evaluated},
+        {"minimal_instance", min_inst},
+        {"worst_gap", result.worst_gap}
+    };
+    return core::sha256_hex(core::canonical_json(payload));
 }
 
 void from_json(const nlohmann::json& j, SearchResult& r) {
@@ -115,6 +157,8 @@ void from_json(const nlohmann::json& j, SearchResult& r) {
         ? j.value("coverage_ratio", 0.0)
         : j.value("coverage_fraction", 0.0);
     r.has_counterexample = j.value("has_counterexample", false);
+    r.integrity_hash = j.value("integrity_hash", "");
+    r.result_digest = j.value("result_digest", "");
     if (r.has_counterexample) {
         if (j.contains("best_instance")) r.best_instance = j.at("best_instance");
         if (j.contains("best_greedy")) r.best_greedy = j.at("best_greedy").get<core::GreedyResult>();
