@@ -99,3 +99,17 @@ TEST(VerificationResultTest, FeasibilityFailure) {
     EXPECT_EQ(result.status, VerificationStatus::FEASIBILITY_FAILURE);
     EXPECT_TRUE(result.is_counterexample);
 }
+
+TEST(VerificationResultTest, BothGreedyAndOracleInfeasibleIsNotCounterexample) {
+    GreedyResult greedy;
+    greedy.feasible = false;
+    greedy.objective_value = std::numeric_limits<double>::infinity();
+
+    OracleResult oracle;
+    oracle.confidence = OracleConfidence::EXACT;
+    oracle.optimal_value = std::numeric_limits<double>::infinity();
+
+    auto result = verify(ObjectiveDirection::MINIMIZE, greedy, oracle);
+    EXPECT_EQ(result.status, VerificationStatus::FEASIBILITY_FAILURE);
+    EXPECT_FALSE(result.is_counterexample);
+}

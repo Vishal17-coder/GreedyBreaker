@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include "greedybreaker/problems/activity_selection.hpp"
 #include "greedybreaker/core/verification_result.hpp"
+#include <random>
 
 using namespace greedybreaker::problems;
 using namespace greedybreaker::core;
@@ -49,6 +50,8 @@ TEST(ActivitySelectionTest, ShortestIntervalFailsAndIsDiscovered) {
     auto greedy = ActivitySelectionProblem::solve_greedy(inst, "shortest_interval");
     EXPECT_TRUE(greedy.feasible);
     EXPECT_DOUBLE_EQ(greedy.objective_value, 1.0); // Only Act 2 scheduled
+    ASSERT_FALSE(greedy.trace.empty());
+    EXPECT_FALSE(greedy.trace.step_at(0).candidates_considered[0].notes.empty());
 
     auto oracle = ActivitySelectionProblem::solve_exact_dp(inst);
     EXPECT_DOUBLE_EQ(oracle.optimal_value, 2.0); // Act 1 + Act 3 scheduled
@@ -76,4 +79,35 @@ TEST(ActivitySelectionTest, CrossValidationDPvsExhaustive) {
 
     EXPECT_DOUBLE_EQ(dp_res.optimal_value, exh_res.optimal_value);
     EXPECT_EQ(dp_res.items_selected, exh_res.items_selected);
+}
+
+TEST(ActivitySelectionTest, EarliestStartTimeFailsAndDpMatchesBruteForceOver5000Instances) {
+    ActivitySelectionInstance start_trap;
+    start_trap.activities = {
+        {1, 0, 10},
+        {2, 1, 3},
+        {3, 4, 6}
+    };
+    auto g_start = ActivitySelectionProblem::solve_greedy(start_trap, "earliest_start_time");
+    auto o_start = ActivitySelectionProblem::solve_exact_dp(start_trap);
+    EXPECT_TRUE(verify(ActivitySelectionProblem::objective(), g_start, o_start).is_counterexample);
+    EXPECT_DOUBLE_EQ(g_start.objective_value, 1.0);
+    EXPECT_DOUBLE_EQ(o_start.optimal_value, 2.0);
+
+    std::mt19937_64 rng(20260105ULL);
+    std::uniform_int_distribution<int64_t> dist_n(1, 10);
+    std::uniform_int_distribution<int64_t> dist_s(0, 20);
+    std::uniform_int_distribution<int64_t> dist_d(1, 10);
+
+    for (int iter = 0; iter < 5000; ++iter) {
+        int64_t n = dist_n(rng);
+        ActivitySelectionInstance inst;
+        for (int64_t i = 1; i <= n; ++i) {
+            int64_t s = dist_s(rng);
+            inst.activities.push_back({i, s, s + dist_d(rng)});
+        }
+        auto dp = ActivitySelectionProblem::solve_exact_dp(inst);
+        auto bf = ActivitySelectionProblem::solve_exact_exhaustive(inst);
+        ASSERT_DOUBLE_EQ(dp.optimal_value, bf.optimal_value) << "Mismatch at iter " << iter;
+    }
 }

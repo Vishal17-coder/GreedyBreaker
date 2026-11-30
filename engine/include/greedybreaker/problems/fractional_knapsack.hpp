@@ -40,7 +40,8 @@ public:
         const std::string& strategy = "value_density_descending"
     );
 
-    // Exact Continuous Linear Programming / Relaxation Oracle
+    // Exact Continuous Linear Programming / Relaxation Oracle:
+    // Linear-time weighted-median / Lagrangian-threshold solver + LP-duality certificate
     [[nodiscard]] static core::OracleResult solve_exact_lp(
         const FractionalKnapsackInstance& inst
     );

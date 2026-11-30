@@ -29,15 +29,17 @@ struct VerificationResult {
     res.greedy_value = greedy.objective_value;
     res.optimal_value = oracle.optimal_value;
 
-    // Infeasible greedy solution is a FEASIBILITY_FAILURE
+    // Infeasible greedy solution is a FEASIBILITY_FAILURE unless the instance itself has no feasible solution
     if (!greedy.feasible) {
         res.status = VerificationStatus::FEASIBILITY_FAILURE;
-        // Feasibility failure on an exact oracle is a counterexample
-        res.is_counterexample = oracle.is_exact();
-        res.absolute_gap = std::numeric_limits<double>::infinity();
-        res.relative_gap = std::numeric_limits<double>::infinity();
-        res.failure_percent = 100.0;
-        res.summary = "Greedy solver failed to produce a feasible solution.";
+        const bool oracle_feasible = std::isfinite(oracle.optimal_value);
+        res.is_counterexample = oracle.is_exact() && oracle_feasible;
+        res.absolute_gap = oracle_feasible ? std::numeric_limits<double>::infinity() : 0.0;
+        res.relative_gap = oracle_feasible ? std::numeric_limits<double>::infinity() : 1.0;
+        res.failure_percent = oracle_feasible ? 100.0 : 0.0;
+        res.summary = oracle_feasible
+            ? "Greedy solver failed to produce a feasible solution."
+            : "Instance has no feasible solution even for the exact oracle.";
         return res;
     }
 

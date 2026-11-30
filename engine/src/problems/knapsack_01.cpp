@@ -109,19 +109,19 @@ core::GreedyResult Knapsack01Problem::solve_greedy(
         choice.identifier = "Item " + std::to_string(itm.id) + " (v=" + std::to_string(itm.value) + ", w=" + std::to_string(itm.weight) + ")";
         choice.heuristic_score = itm.density();
         choice.feasible = (itm.weight <= rem_capacity);
-        step.candidates_considered.push_back(choice);
 
         if (itm.weight <= rem_capacity) {
             rem_capacity -= itm.weight;
             total_val += itm.value;
             selected_ids.push_back(itm.id);
-            step.action_description = "Selected " + choice.identifier;
             choice.notes = "Fits in knapsack; included";
+            step.action_description = "Selected " + choice.identifier;
         } else {
-            step.action_description = "Skipped " + choice.identifier + " (exceeds capacity)";
             choice.notes = "Exceeds remaining capacity; rejected";
+            step.action_description = "Skipped " + choice.identifier + " (exceeds capacity)";
         }
 
+        step.candidates_considered.push_back(choice);
         step.state_after = "Remaining capacity: " + std::to_string(rem_capacity);
         step.cumulative_objective = total_val;
         result.trace.add_step(step);
@@ -155,6 +155,20 @@ core::OracleResult Knapsack01Problem::solve_exact_dp(const Knapsack01Instance& i
     }
 
     const size_t N = inst.items.size();
+    bool all_integer_weights = (std::floor(inst.capacity) == inst.capacity);
+    for (const auto& itm : inst.items) {
+        if (std::floor(itm.weight) != itm.weight) {
+            all_integer_weights = false;
+            break;
+        }
+    }
+    if (!all_integer_weights) {
+        if (N <= 25) {
+            return solve_exact_exhaustive(inst);
+        }
+        result.confidence = core::OracleConfidence::APPROXIMATION;
+    }
+
     const int64_t W = static_cast<int64_t>(std::round(inst.capacity));
 
     // DP table: (N+1) x (W+1)

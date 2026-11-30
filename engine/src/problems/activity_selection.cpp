@@ -104,18 +104,18 @@ core::GreedyResult ActivitySelectionProblem::solve_greedy(
         choice.identifier = "Activity " + std::to_string(act.id) + " [" + std::to_string(act.start_time) + ", " + std::to_string(act.finish_time) + "]";
         choice.heuristic_score = static_cast<double>(act.finish_time);
         choice.feasible = (act.start_time >= last_finish);
-        step.candidates_considered.push_back(choice);
 
         if (act.start_time >= last_finish) {
             selected_ids.push_back(act.id);
             last_finish = act.finish_time;
-            step.action_description = "Scheduled " + choice.identifier;
             choice.notes = "Compatible; scheduled";
+            step.action_description = "Scheduled " + choice.identifier;
         } else {
-            step.action_description = "Skipped " + choice.identifier + " (overlaps with scheduled activity)";
             choice.notes = "Overlaps with last finish " + std::to_string(last_finish);
+            step.action_description = "Skipped " + choice.identifier + " (overlaps with scheduled activity)";
         }
 
+        step.candidates_considered.push_back(choice);
         step.state_after = "Last scheduled finish: " + std::to_string(last_finish);
         step.cumulative_objective = static_cast<double>(selected_ids.size());
         result.trace.add_step(step);
@@ -155,18 +155,22 @@ core::OracleResult ActivitySelectionProblem::solve_exact_dp(const ActivitySelect
         return a.start_time < b.start_time;
     });
 
-    // Compute predecessor p(j): last compatible activity index before j (1-based index)
+    // Compute predecessor p(j) via binary search over finish times in O(N log N)
     std::vector<int64_t> p(N + 1, 0);
     uint64_t states_count = 0;
 
     for (size_t j = 1; j <= N; ++j) {
-        for (size_t i = j - 1; i > 0; --i) {
-            ++states_count;
-            if (sorted[i - 1].finish_time <= sorted[j - 1].start_time) {
-                p[j] = static_cast<int64_t>(i);
-                break;
+        ++states_count;
+        const int64_t s = sorted[j - 1].start_time;
+        auto it = std::upper_bound(
+            sorted.begin(),
+            sorted.begin() + static_cast<ptrdiff_t>(j - 1),
+            s,
+            [](int64_t start_t, const Activity& act) {
+                return start_t < act.finish_time;
             }
-        }
+        );
+        p[j] = static_cast<int64_t>(std::distance(sorted.begin(), it));
     }
 
     // DP: opt[j] = max(opt[j-1], 1 + opt[p[j]])

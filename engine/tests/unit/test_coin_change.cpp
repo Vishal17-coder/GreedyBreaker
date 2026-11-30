@@ -1,9 +1,31 @@
 #include <gtest/gtest.h>
 #include "greedybreaker/problems/coin_change.hpp"
 #include "greedybreaker/core/verification_result.hpp"
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <random>
 
 using namespace greedybreaker::problems;
 using namespace greedybreaker::core;
+
+namespace {
+
+int64_t brute_force_coin_change(const std::vector<int64_t>& coins, size_t idx, int64_t rem, int64_t limit) {
+    if (rem == 0) return 0;
+    if (idx == coins.size() || limit <= 0) return std::numeric_limits<int64_t>::max() / 4;
+    int64_t best = brute_force_coin_change(coins, idx + 1, rem, limit);
+    int64_t c = coins[idx];
+    for (int64_t count = 1; count * c <= rem && count < limit; ++count) {
+        int64_t sub = brute_force_coin_change(coins, idx + 1, rem - count * c, limit - count);
+        if (sub < std::numeric_limits<int64_t>::max() / 4) {
+            best = std::min(best, count + sub);
+        }
+    }
+    return best;
+}
+
+} // namespace
 
 TEST(CoinChangeTest, CanonicalFailureDiscovered) {
     // Canonical textbook counterexample: {1, 3, 4}, Target = 6
@@ -77,5 +99,47 @@ TEST(CoinChangeTest, OracleCrossValidationDPvsBFS) {
 
         EXPECT_DOUBLE_EQ(dp_res.optimal_value, bfs_res.optimal_value)
             << "Cross-validation mismatch for target " << inst.target;
+    }
+}
+
+TEST(CoinChangeTest, InfeasibleForBothGreedyAndOracleIsNotCounterexample) {
+    CoinChangeInstance inst{{2, 4}, 5};
+    auto greedy = CoinChangeProblem::solve_greedy(inst);
+    auto oracle = CoinChangeProblem::solve_exact_dp(inst);
+    EXPECT_FALSE(greedy.feasible);
+    EXPECT_FALSE(std::isfinite(oracle.optimal_value));
+    auto ver = verify(CoinChangeProblem::objective(), greedy, oracle);
+    EXPECT_FALSE(ver.is_counterexample);
+}
+
+TEST(CoinChangeTest, DpAndBfsMatchBruteForceOver5000RandomInstances) {
+    std::mt19937_64 rng(20260104ULL);
+    std::uniform_int_distribution<int64_t> dist_k(2, 4);
+    std::uniform_int_distribution<int64_t> dist_c(1, 12);
+    std::uniform_int_distribution<int64_t> dist_t(1, 20);
+
+    for (int iter = 0; iter < 5000; ++iter) {
+        int64_t k = dist_k(rng);
+        std::vector<int64_t> coins;
+        while (static_cast<int64_t>(coins.size()) < k) {
+            int64_t c = dist_c(rng);
+            if (std::find(coins.begin(), coins.end(), c) == coins.end()) {
+                coins.push_back(c);
+            }
+        }
+        std::sort(coins.begin(), coins.end());
+        CoinChangeInstance inst{coins, dist_t(rng)};
+
+        auto dp_res = CoinChangeProblem::solve_exact_dp(inst);
+        auto bfs_res = CoinChangeProblem::solve_exact_bfs(inst);
+        int64_t bf = brute_force_coin_change(coins, 0, inst.target, inst.target + 1);
+
+        if (bf >= std::numeric_limits<int64_t>::max() / 4) {
+            ASSERT_FALSE(std::isfinite(dp_res.optimal_value));
+            ASSERT_FALSE(std::isfinite(bfs_res.optimal_value));
+        } else {
+            ASSERT_DOUBLE_EQ(dp_res.optimal_value, static_cast<double>(bf)) << "DP mismatch at iter " << iter;
+            ASSERT_DOUBLE_EQ(bfs_res.optimal_value, static_cast<double>(bf)) << "BFS mismatch at iter " << iter;
+        }
     }
 }
