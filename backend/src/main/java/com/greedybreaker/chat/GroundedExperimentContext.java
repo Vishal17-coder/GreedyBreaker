@@ -110,6 +110,10 @@ public record GroundedExperimentContext(
 
     private static String safeLine(String s) {
         if (s == null) return "";
-        return s.replace('\r', ' ').replace('\n', ' ').trim();
+        return s.replace('\r', ' ')
+                .replace('\n', ' ')
+                .replace("<<<", "[")
+                .replace(">>>", "]")
+                .trim();
     }
 }

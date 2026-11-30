@@ -15,5 +15,9 @@ public interface ExplanationProvider {
 
     boolean isConfigured();
 
-    ProviderResult explain(GroundedExperimentContext context, String systemPrompt, List<ChatMessageDTO> messages);
+    ProviderResult explain(
+            GroundedExperimentContext context,
+            String fixedSystemPrompt,
+            String delimitedDataBlock,
+            List<ChatMessageDTO> messages);
 }

@@ -13,6 +13,7 @@ public class MockProvider implements ExplanationProvider {
 
     private boolean simulateFailure = false;
     private String lastSystemPrompt;
+    private String lastDataBlock;
     private List<ChatMessageDTO> lastMessages;
     private String customReply;
 
@@ -29,6 +30,7 @@ public class MockProvider implements ExplanationProvider {
     public void reset() {
         this.simulateFailure = false;
         this.lastSystemPrompt = null;
+        this.lastDataBlock = null;
         this.lastMessages = null;
         this.customReply = null;
     }
@@ -45,13 +47,22 @@ public class MockProvider implements ExplanationProvider {
         return lastSystemPrompt;
     }
 
+    public String getLastDataBlock() {
+        return lastDataBlock;
+    }
+
     public List<ChatMessageDTO> getLastMessages() {
         return lastMessages;
     }
 
     @Override
-    public ProviderResult explain(GroundedExperimentContext ctx, String systemPrompt, List<ChatMessageDTO> messages) {
-        this.lastSystemPrompt = systemPrompt;
+    public ProviderResult explain(
+            GroundedExperimentContext ctx,
+            String fixedSystemPrompt,
+            String delimitedDataBlock,
+            List<ChatMessageDTO> messages) {
+        this.lastSystemPrompt = fixedSystemPrompt;
+        this.lastDataBlock = delimitedDataBlock;
         this.lastMessages = messages;
         if (simulateFailure) {
             throw new IllegalStateException("Simulated mock LLM provider timeout/failure");

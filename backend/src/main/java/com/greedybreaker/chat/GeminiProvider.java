@@ -65,19 +65,29 @@ public class GeminiProvider implements ExplanationProvider {
     }
 
     @Override
-    public ProviderResult explain(GroundedExperimentContext ctx, String systemPrompt, List<ChatMessageDTO> messages) {
+    public ProviderResult explain(
+            GroundedExperimentContext ctx,
+            String fixedSystemPrompt,
+            String delimitedDataBlock,
+            List<ChatMessageDTO> messages) {
         if (!isConfigured()) {
             throw new IllegalStateException("Gemini API key is not configured.");
         }
 
-        List<Map<String, Object>> contents = messages.stream()
-                .map(m -> Map.<String, Object>of(
-                        "role", "user",
-                        "parts", List.of(Map.of("text", m.getText() != null ? m.getText() : ""))))
-                .toList();
+        List<Map<String, Object>> contents = new java.util.ArrayList<>();
+        if (delimitedDataBlock != null && !delimitedDataBlock.isBlank()) {
+            contents.add(Map.of(
+                    "role", "user",
+                    "parts", List.of(Map.of("text", delimitedDataBlock))));
+        }
+        for (ChatMessageDTO m : messages) {
+            contents.add(Map.of(
+                    "role", "user",
+                    "parts", List.of(Map.of("text", m.getText() != null ? m.getText() : ""))));
+        }
 
         Map<String, Object> body = Map.of(
-                "systemInstruction", Map.of("parts", List.of(Map.of("text", systemPrompt))),
+                "systemInstruction", Map.of("parts", List.of(Map.of("text", fixedSystemPrompt))),
                 "contents", contents,
                 "generationConfig", Map.of(
                         "maxOutputTokens", chatProperties.getMaxOutputTokens(),

@@ -29,7 +29,11 @@ public class TemplateProvider implements ExplanationProvider {
     }
 
     @Override
-    public ProviderResult explain(GroundedExperimentContext ctx, String systemPrompt, List<ChatMessageDTO> messages) {
+    public ProviderResult explain(
+            GroundedExperimentContext ctx,
+            String fixedSystemPrompt,
+            String delimitedDataBlock,
+            List<ChatMessageDTO> messages) {
         return new ProviderResult(buildPlainExplanation(ctx), TEMPLATE_SOURCE);
     }
 
