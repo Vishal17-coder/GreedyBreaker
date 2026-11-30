@@ -66,5 +66,12 @@ class ReproducibilityServiceTest {
         cfg2.setRandomSeed(43L);
         String h3 = service.computeIntegrityHash(exp2, cfg2);
         assertNotEquals(h1, h3);
+
+        String d1 = service.computeResultDigest(50L, 2L, 1.5, 1.25, null);
+        String d2 = service.computeResultDigest(50L, 2L, 1.5, 1.25, null);
+        String d3 = service.computeResultDigest(51L, 2L, 1.5, 1.25, null);
+        assertEquals(64, d1.length());
+        assertEquals(d1, d2);
+        assertNotEquals(d1, d3);
     }
 }

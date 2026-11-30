@@ -42,14 +42,14 @@ public class ExperimentService {
     private final ObjectMapper objectMapper;
 
     public ExperimentService(ExperimentRepository experimentRepository,
-                             ExperimentExecutionRepository executionRepository,
-                             CounterexampleRepository counterexampleRepository,
-                             ForensicReportRepository forensicReportRepository,
-                             ReproducibilityTokenRepository reproducibilityTokenRepository,
-                             ExperimentValidator validator,
-                             EngineProcessSupervisor engineSupervisor,
-                             ReproducibilityService reproducibilityService,
-                             ObjectMapper objectMapper) {
+            ExperimentExecutionRepository executionRepository,
+            CounterexampleRepository counterexampleRepository,
+            ForensicReportRepository forensicReportRepository,
+            ReproducibilityTokenRepository reproducibilityTokenRepository,
+            ExperimentValidator validator,
+            EngineProcessSupervisor engineSupervisor,
+            ReproducibilityService reproducibilityService,
+            ObjectMapper objectMapper) {
         this.experimentRepository = experimentRepository;
         this.executionRepository = executionRepository;
         this.counterexampleRepository = counterexampleRepository;
@@ -105,10 +105,12 @@ public class ExperimentService {
         Experiment experiment = getExperimentEntity(experimentId);
 
         // Pre-validate if in CREATED or VALIDATING state
-        if (experiment.getStatus() == ExperimentStatus.CREATED || experiment.getStatus() == ExperimentStatus.VALIDATING) {
+        if (experiment.getStatus() == ExperimentStatus.CREATED
+                || experiment.getStatus() == ExperimentStatus.VALIDATING) {
             ValidationResultDTO val = validateExperiment(experimentId);
             if (!val.isValid()) {
-                throw new InvalidConfigurationException("Experiment configuration is invalid.", val.getValidationErrors());
+                throw new InvalidConfigurationException("Experiment configuration is invalid.",
+                        val.getValidationErrors());
             }
         } else if (experiment.getStatus() == ExperimentStatus.INVALID) {
             throw new InvalidConfigurationException("Cannot run experiment: status is INVALID.");
@@ -136,10 +138,11 @@ public class ExperimentService {
         }
 
         // Execute via Subprocess Supervisor
-        EngineProcessSupervisor.ProcessExecutionResult execRes =
-                engineSupervisor.executeEngine(engineCfg, cfg.getMaxTimeMs() + 2000L);
+        EngineProcessSupervisor.ProcessExecutionResult execRes = engineSupervisor.executeEngine(engineCfg,
+                cfg.getMaxTimeMs() + 2000L);
 
-        ExperimentExecution execution = new ExperimentExecution("exec-" + UUID.randomUUID().toString().substring(0, 8), experiment);
+        ExperimentExecution execution = new ExperimentExecution("exec-" + UUID.randomUUID().toString().substring(0, 8),
+                experiment);
         execution.setStartedAt(Instant.now().minusMillis((long) execRes.getElapsedMs()));
         execution.setCompletedAt(Instant.now());
         execution.setElapsedTimeMs(execRes.getElapsedMs());
@@ -164,7 +167,8 @@ public class ExperimentService {
             execution.setStatusMessage("Engine process failed with non-zero exit code: " + execRes.getExitCode());
             executionRepository.save(execution);
             experimentRepository.save(experiment);
-            throw new EngineExecutionException("Engine process crashed with exit code " + execRes.getExitCode(), execRes.getExitCode(), execRes.getStderr());
+            throw new EngineExecutionException("Engine process crashed with exit code " + execRes.getExitCode(),
+                    execRes.getExitCode(), execRes.getStderr());
         }
 
         EngineOutputDTO output = execRes.getOutput();
@@ -193,8 +197,13 @@ public class ExperimentService {
         if (engineIntegrityHash == null || engineIntegrityHash.isBlank()) {
             sr.setIntegrityHash(expectedIntegrityHash);
         } else if (!expectedIntegrityHash.equals(engineIntegrityHash)) {
-            log.warn("Integrity hash mismatch for experiment {}: backend={} vs engine={}",
-                    experimentId, expectedIntegrityHash, engineIntegrityHash);
+            experiment.setStatus(ExperimentStatus.FAILED);
+            execution.setStatus(ExperimentStatus.FAILED);
+            execution.setStatusMessage("Engine integrity_hash verification failed.");
+            executionRepository.save(execution);
+            experimentRepository.save(experiment);
+            throw new EngineExecutionException(
+                    "Tampered or mismatched integrity_hash rejected by backend.", 0, execRes.getStderr());
         }
         execution.setIntegrityHash(sr.getIntegrityHash());
 
@@ -207,9 +216,18 @@ public class ExperimentService {
             }
         }
         String computedDigest = reproducibilityService.computeResultDigest(
-                sr.getInstancesEvaluated(), sr.getCounterexamplesFound(), sr.getWorstGap(), sr.getAverageGap(), minimalInstNode);
+                sr.getInstancesEvaluated(), sr.getCounterexamplesFound(), sr.getWorstGap(), sr.getAverageGap(),
+                minimalInstNode);
         if (sr.getResultDigest() == null || sr.getResultDigest().isBlank()) {
             sr.setResultDigest(computedDigest);
+        } else if (!computedDigest.equals(sr.getResultDigest())) {
+            experiment.setStatus(ExperimentStatus.FAILED);
+            execution.setStatus(ExperimentStatus.FAILED);
+            execution.setStatusMessage("Engine result_digest verification failed.");
+            executionRepository.save(execution);
+            experimentRepository.save(experiment);
+            throw new EngineExecutionException(
+                    "Tampered or mismatched result_digest rejected by backend.", 0, execRes.getStderr());
         }
         execution.setResultDigest(sr.getResultDigest());
 
@@ -261,12 +279,16 @@ public class ExperimentService {
 
             if (output.getMinimizationResult() != null) {
                 EngineOutputDTO.EngineMinimizationResult mr = output.getMinimizationResult();
-                ce.setOriginalInstanceJson(mr.getOriginalInstance() != null ? mr.getOriginalInstance().toString() : sr.getBestInstance().toString());
-                ce.setMinimalInstanceJson(mr.getMinimalInstance() != null ? mr.getMinimalInstance().toString() : sr.getBestInstance().toString());
+                ce.setOriginalInstanceJson(mr.getOriginalInstance() != null ? mr.getOriginalInstance().toString()
+                        : sr.getBestInstance().toString());
+                ce.setMinimalInstanceJson(mr.getMinimalInstance() != null ? mr.getMinimalInstance().toString()
+                        : sr.getBestInstance().toString());
                 ce.setReductionSteps(mr.getReductionSteps());
                 ce.setReductionPercent(mr.getReductionPercent());
-                ce.setMinimalityStatus(mr.getMinimalityStatus() != null ? mr.getMinimalityStatus() : "Smallest verified counterexample under the configured ordering");
-                ce.setOrderingCriteria(mr.getOrderingCriteria() != null ? mr.getOrderingCriteria() : "Canonical ordering");
+                ce.setMinimalityStatus(mr.getMinimalityStatus() != null ? mr.getMinimalityStatus()
+                        : "Smallest verified counterexample under the configured ordering");
+                ce.setOrderingCriteria(
+                        mr.getOrderingCriteria() != null ? mr.getOrderingCriteria() : "Canonical ordering");
 
                 if (mr.getFinalVerification() != null) {
                     ce.setVerificationStatus(mr.getFinalVerification().getStatus());
@@ -311,7 +333,8 @@ public class ExperimentService {
                 fre.setEvidenceConfidence(fr.getEvidenceConfidence());
 
                 try {
-                    fre.setTraceStepsJson(fr.getGreedyTrace() != null ? objectMapper.writeValueAsString(fr.getGreedyTrace()) : "{}");
+                    fre.setTraceStepsJson(
+                            fr.getGreedyTrace() != null ? objectMapper.writeValueAsString(fr.getGreedyTrace()) : "{}");
                 } catch (JsonProcessingException e) {
                     fre.setTraceStepsJson("{}");
                 }
@@ -324,8 +347,7 @@ public class ExperimentService {
             ReproducibilityTokenEntity rte = new ReproducibilityTokenEntity(
                     "rep-" + UUID.randomUUID().toString().substring(0, 8),
                     savedExec,
-                    sr.getReproducibilityToken().toString()
-            );
+                    sr.getReproducibilityToken().toString());
             reproducibilityTokenRepository.save(rte);
         }
 
@@ -342,7 +364,8 @@ public class ExperimentService {
     @Transactional(readOnly = true)
     public ExperimentDetailDTO getExperiment(String experimentId) {
         Experiment experiment = getExperimentEntity(experimentId);
-        ExperimentExecution lastExec = executionRepository.findFirstByExperimentIdOrderByStartedAtDesc(experimentId).orElse(null);
+        ExperimentExecution lastExec = executionRepository.findFirstByExperimentIdOrderByStartedAtDesc(experimentId)
+                .orElse(null);
 
         ExperimentDetailDTO dto = new ExperimentDetailDTO();
         dto.setId(experiment.getId());
@@ -366,7 +389,8 @@ public class ExperimentService {
             cd.setMaxTimeMs(c.getMaxTimeMs());
             try {
                 cd.setSearchSpace(objectMapper.readTree(c.getSearchSpaceJson()));
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
             dto.setConfiguration(cd);
         }
 
@@ -387,7 +411,8 @@ public class ExperimentService {
     @Transactional(readOnly = true)
     public ExecutionStatusDTO getExperimentStatus(String experimentId) {
         Experiment experiment = getExperimentEntity(experimentId);
-        ExperimentExecution lastExec = executionRepository.findFirstByExperimentIdOrderByStartedAtDesc(experimentId).orElse(null);
+        ExperimentExecution lastExec = executionRepository.findFirstByExperimentIdOrderByStartedAtDesc(experimentId)
+                .orElse(null);
 
         ExecutionStatusDTO dto = new ExecutionStatusDTO();
         dto.setExperimentId(experiment.getId());
@@ -397,7 +422,8 @@ public class ExperimentService {
             dto.setInstancesEvaluated(lastExec.getInstancesEvaluated());
             dto.setCounterexamplesFound(lastExec.getCounterexamplesFound());
             dto.setElapsedTimeMs(lastExec.getElapsedTimeMs());
-            dto.setMessage(lastExec.getStatusMessage() != null ? lastExec.getStatusMessage() : "Status: " + experiment.getStatus());
+            dto.setMessage(lastExec.getStatusMessage() != null ? lastExec.getStatusMessage()
+                    : "Status: " + experiment.getStatus());
         } else {
             dto.setMessage("Status: " + experiment.getStatus());
         }
@@ -407,10 +433,12 @@ public class ExperimentService {
     @Transactional(readOnly = true)
     public CounterexampleDTO getCounterexample(String experimentId) {
         ExperimentExecution lastExec = executionRepository.findFirstByExperimentIdOrderByStartedAtDesc(experimentId)
-                .orElseThrow(() -> new ResourceNotFoundException("No executions found for experiment: " + experimentId));
+                .orElseThrow(
+                        () -> new ResourceNotFoundException("No executions found for experiment: " + experimentId));
 
         Counterexample ce = counterexampleRepository.findByExecutionId(lastExec.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("No counterexample found for experiment: " + experimentId));
+                .orElseThrow(
+                        () -> new ResourceNotFoundException("No counterexample found for experiment: " + experimentId));
 
         CounterexampleDTO dto = new CounterexampleDTO();
         dto.setExperimentId(experimentId);
@@ -423,7 +451,8 @@ public class ExperimentService {
         try {
             dto.setOriginalInstance(objectMapper.readTree(ce.getOriginalInstanceJson()));
             dto.setMinimalInstance(objectMapper.readTree(ce.getMinimalInstanceJson()));
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
 
         EngineOutputDTO.EngineVerificationResult vr = new EngineOutputDTO.EngineVerificationResult();
         vr.setStatus(ce.getVerificationStatus() != null ? ce.getVerificationStatus() : "OPTIMALITY_FAILURE");
@@ -441,7 +470,8 @@ public class ExperimentService {
     @Transactional(readOnly = true)
     public ExecutionResultDTO getFullResult(String experimentId) {
         Experiment experiment = getExperimentEntity(experimentId);
-        ExperimentExecution lastExec = executionRepository.findFirstByExperimentIdOrderByStartedAtDesc(experimentId).orElse(null);
+        ExperimentExecution lastExec = executionRepository.findFirstByExperimentIdOrderByStartedAtDesc(experimentId)
+                .orElse(null);
 
         ExecutionResultDTO dto = new ExecutionResultDTO();
         dto.setExperimentId(experimentId);
@@ -449,12 +479,13 @@ public class ExperimentService {
 
         if (lastExec != null && lastExec.getRawResultJson() != null) {
             try {
-                EngineOutputDTO.EngineSearchResult sr =
-                        objectMapper.readValue(lastExec.getRawResultJson(), EngineOutputDTO.EngineSearchResult.class);
+                EngineOutputDTO.EngineSearchResult sr = objectMapper.readValue(lastExec.getRawResultJson(),
+                        EngineOutputDTO.EngineSearchResult.class);
                 dto.setSearchResult(sr);
                 dto.setReproducibilityToken(sr.getReproducibilityToken());
             } catch (Exception e) {
-                log.warn("Could not deserialize stored raw result JSON for experiment {}: {}", experimentId, e.getMessage());
+                log.warn("Could not deserialize stored raw result JSON for experiment {}: {}", experimentId,
+                        e.getMessage());
             }
         }
         return dto;
@@ -464,10 +495,12 @@ public class ExperimentService {
     public ForensicReportDTO getForensicReport(String experimentId) {
         Experiment experiment = getExperimentEntity(experimentId);
         ExperimentExecution lastExec = executionRepository.findFirstByExperimentIdOrderByStartedAtDesc(experimentId)
-                .orElseThrow(() -> new ResourceNotFoundException("No executions found for experiment: " + experimentId));
+                .orElseThrow(
+                        () -> new ResourceNotFoundException("No executions found for experiment: " + experimentId));
 
         ForensicReportEntity fre = forensicReportRepository.findByExecutionId(lastExec.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("No forensic report found for experiment: " + experimentId));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "No forensic report found for experiment: " + experimentId));
 
         ForensicReportDTO dto = new ForensicReportDTO();
         dto.setExperimentId(experimentId);
@@ -481,7 +514,8 @@ public class ExperimentService {
 
         try {
             dto.setGreedyTrace(objectMapper.readValue(fre.getTraceStepsJson(), EngineOutputDTO.EngineTrace.class));
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
 
         return dto;
     }
@@ -490,13 +524,15 @@ public class ExperimentService {
     public ReproductionResultDTO reproduceExperiment(String experimentId) {
         Experiment original = getExperimentEntity(experimentId);
         ExperimentExecution originalExec = executionRepository.findFirstByExperimentIdOrderByStartedAtDesc(experimentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Original experiment has no completed executions to reproduce: " + experimentId));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Original experiment has no completed executions to reproduce: " + experimentId));
 
         ExperimentConfiguration origCfg = original.getConfiguration();
 
         // 1. Create a brand new reproduction experiment linked to parent
         String reproId = "exp-repro-" + UUID.randomUUID().toString().substring(0, 8);
-        Experiment reproduction = new Experiment(reproId, "Reproduction of " + original.getName(), original.getProblemType());
+        Experiment reproduction = new Experiment(reproId, "Reproduction of " + original.getName(),
+                original.getProblemType());
         reproduction.setDescription("Deterministic reproduction run of experiment " + original.getId());
         reproduction.setParentExperimentId(original.getId());
         reproduction.setStatus(ExperimentStatus.VALID);
@@ -517,21 +553,25 @@ public class ExperimentService {
         // 2. Execute reproduction
         ExecutionResultDTO reproResult = runExperiment(reproId);
 
-        // 3. Compare with original execution including SHA-256 integrity_hash and result_digest
-        boolean metricsMatch = (originalExec.getInstancesEvaluated() == reproResult.getSearchResult().getInstancesEvaluated())
+        // 3. Compare with original execution including SHA-256 integrity_hash and
+        // result_digest
+        boolean metricsMatch = (originalExec.getInstancesEvaluated() == reproResult.getSearchResult()
+                .getInstancesEvaluated())
                 && (originalExec.getCounterexamplesFound() == reproResult.getSearchResult().getCounterexamplesFound())
                 && (Math.abs(originalExec.getWorstGap() - reproResult.getSearchResult().getWorstGap()) < 1e-9);
 
+        String expectedOrigIntegrity = reproducibilityService.computeIntegrityHash(original, origCfg);
         String origIntegrity = originalExec.getIntegrityHash() != null
                 ? originalExec.getIntegrityHash()
-                : reproducibilityService.computeIntegrityHash(original, origCfg);
+                : expectedOrigIntegrity;
         String reproIntegrity = reproResult.getSearchResult().getIntegrityHash() != null
                 ? reproResult.getSearchResult().getIntegrityHash()
                 : reproducibilityService.computeIntegrityHash(reproduction, newCfg);
 
         String origDigest = originalExec.getResultDigest();
         String reproDigest = reproResult.getSearchResult().getResultDigest();
-        boolean hashVerified = origIntegrity.equals(reproIntegrity)
+        boolean hashVerified = origIntegrity.equals(expectedOrigIntegrity)
+                && origIntegrity.equals(reproIntegrity)
                 && origDigest != null
                 && origDigest.equals(reproDigest);
         boolean matches = metricsMatch && hashVerified;
@@ -548,14 +588,15 @@ public class ExperimentService {
         dto.setReproductionResultDigest(reproDigest);
         dto.setMatchSummary(matches
                 ? "Deterministic reproducibility verified: SHA-256 integrity_hash, result_digest, and counterexample metrics matched identically."
-                : "Reproduction executed but SHA-256 digests or metrics differed from original.");
+                : "Reproduction verification rejected: stored SHA-256 integrity_hash, result_digest, or metrics mismatched.");
         dto.setCreatedAt(reproduction.getCreatedAt());
 
         return dto;
     }
 
     @Transactional(readOnly = true)
-    public Page<ExperimentSummaryDTO> listExperiments(ProblemType problemType, ExperimentStatus status, Pageable pageable) {
+    public Page<ExperimentSummaryDTO> listExperiments(ProblemType problemType, ExperimentStatus status,
+            Pageable pageable) {
         Page<Experiment> page;
         if (problemType != null && status != null) {
             page = experimentRepository.findByProblemTypeAndStatus(problemType, status, pageable);
@@ -568,7 +609,8 @@ public class ExperimentService {
         }
 
         return page.map(e -> {
-            ExperimentExecution lastExec = executionRepository.findFirstByExperimentIdOrderByStartedAtDesc(e.getId()).orElse(null);
+            ExperimentExecution lastExec = executionRepository.findFirstByExperimentIdOrderByStartedAtDesc(e.getId())
+                    .orElse(null);
             return mapToSummary(e, lastExec);
         });
     }
@@ -608,7 +650,8 @@ public class ExperimentService {
             req.setMaxTimeMs(c.getMaxTimeMs());
             try {
                 req.setSearchSpace(objectMapper.readTree(c.getSearchSpaceJson()));
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
         }
         return req;
     }

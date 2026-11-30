@@ -399,4 +399,107 @@ class ExperimentEndToEndIntegrationTest {
         assertEquals(origDigest, repro.getOriginalResultDigest());
         assertEquals(origDigest, repro.getReproductionResultDigest());
     }
+
+    @Test
+    @Order(10)
+    @DisplayName("E2E: Identical config matches both SHA-256 digests; different seed changes both; tampered DB hashes are rejected")
+    void testSeedSensitivityAndTamperRejection() throws Exception {
+        CreateExperimentRequest reqA = new CreateExperimentRequest();
+        reqA.setName("Seed Sensitivity A");
+        reqA.setProblemType(ProblemType.KNAPSACK_01);
+        reqA.setStrategyId("value_density_descending");
+        reqA.setOracleId("dp_exact");
+        reqA.setMode(SearchMode.PROFILE);
+        reqA.setStrategy(SearchStrategy.RANDOMIZED);
+        reqA.setRandomSeed(111111L);
+        reqA.setMaxCandidates(80L);
+        reqA.setMaxTimeMs(5000L);
+        reqA.setSearchSpace(objectMapper.readTree("""
+            {
+                "item_count": { "min": 4, "max": 6 },
+                "weight_range": { "min": 1, "max": 12 },
+                "value_range": { "min": 5, "max": 35 },
+                "capacity_range": { "min": 10, "max": 20 }
+            }
+        """));
+
+        String idA1 = restTemplate.postForEntity("/api/v1/experiments", reqA, ExperimentSummaryDTO.class)
+                .getBody().getId();
+        ExecutionResultDTO runA1 = restTemplate.postForEntity(
+                "/api/v1/experiments/" + idA1 + "/run", null, ExecutionResultDTO.class).getBody();
+
+        String idA2 = restTemplate.postForEntity("/api/v1/experiments", reqA, ExperimentSummaryDTO.class)
+                .getBody().getId();
+        ExecutionResultDTO runA2 = restTemplate.postForEntity(
+                "/api/v1/experiments/" + idA2 + "/run", null, ExecutionResultDTO.class).getBody();
+
+        assertEquals(runA1.getSearchResult().getIntegrityHash(), runA2.getSearchResult().getIntegrityHash());
+        assertEquals(runA1.getSearchResult().getResultDigest(), runA2.getSearchResult().getResultDigest());
+
+        reqA.setRandomSeed(222222L);
+        String idB = restTemplate.postForEntity("/api/v1/experiments", reqA, ExperimentSummaryDTO.class)
+                .getBody().getId();
+        ExecutionResultDTO runB = restTemplate.postForEntity(
+                "/api/v1/experiments/" + idB + "/run", null, ExecutionResultDTO.class).getBody();
+
+        assertNotEquals(runA1.getSearchResult().getIntegrityHash(), runB.getSearchResult().getIntegrityHash());
+        assertNotEquals(runA1.getSearchResult().getResultDigest(), runB.getSearchResult().getResultDigest());
+
+        String validHash = runA1.getSearchResult().getIntegrityHash();
+        String tamperedHash = (validHash.startsWith("0") ? "1" : "0") + validHash.substring(1);
+        jdbcTemplate.update("UPDATE experiment_executions SET integrity_hash = ? WHERE experiment_id = ?",
+                tamperedHash, idA1);
+
+        ReproductionResultDTO tamperedIntegrityRepro = restTemplate.postForEntity(
+                "/api/v1/experiments/" + idA1 + "/reproduce", null, ReproductionResultDTO.class).getBody();
+        assertNotNull(tamperedIntegrityRepro);
+        assertFalse(tamperedIntegrityRepro.isHashVerified());
+        assertFalse(tamperedIntegrityRepro.isDeterministicMatch());
+
+        String validDigest = runA2.getSearchResult().getResultDigest();
+        String tamperedDigest = (validDigest.startsWith("a") ? "b" : "a") + validDigest.substring(1);
+        jdbcTemplate.update("UPDATE experiment_executions SET result_digest = ? WHERE experiment_id = ?",
+                tamperedDigest, idA2);
+
+        ReproductionResultDTO tamperedDigestRepro = restTemplate.postForEntity(
+                "/api/v1/experiments/" + idA2 + "/reproduce", null, ReproductionResultDTO.class).getBody();
+        assertNotNull(tamperedDigestRepro);
+        assertFalse(tamperedDigestRepro.isHashVerified());
+        assertFalse(tamperedDigestRepro.isDeterministicMatch());
+    }
+
+    @Test
+    @Order(11)
+    @DisplayName("E2E: Early-stop ANY mode reports PARTIAL coverage with accurate evaluated fraction")
+    void testEarlyStopAnyModeReportsPartialCoverage() throws Exception {
+        CreateExperimentRequest req = new CreateExperimentRequest();
+        req.setName("Early Stop Partial Coverage");
+        req.setProblemType(ProblemType.COIN_CHANGE);
+        req.setStrategyId("largest_denomination_first");
+        req.setOracleId("dp_exact");
+        req.setMode(SearchMode.ANY);
+        req.setStrategy(SearchStrategy.EXHAUSTIVE);
+        req.setMaxCandidates(200L);
+        req.setMaxTimeMs(5000L);
+        req.setSearchSpace(objectMapper.readTree("""
+            {
+                "denomination_count": { "min": 3, "max": 3 },
+                "denomination_range": { "min": 1, "max": 8 },
+                "target_range": { "min": 5, "max": 12 }
+            }
+        """));
+
+        String expId = restTemplate.postForEntity("/api/v1/experiments", req, ExperimentSummaryDTO.class)
+                .getBody().getId();
+        ExecutionResultDTO runRes = restTemplate.postForEntity(
+                "/api/v1/experiments/" + expId + "/run", null, ExecutionResultDTO.class).getBody();
+
+        assertNotNull(runRes);
+        assertEquals(ExperimentStatus.COMPLETED, runRes.getStatus());
+        var sr = runRes.getSearchResult();
+        assertEquals("PARTIAL", sr.getCoverage());
+        assertEquals(448L, sr.getSpaceSize());
+        assertTrue(sr.getEvaluated() > 0L && sr.getEvaluated() < 448L);
+        assertEquals((double) sr.getEvaluated() / 448.0, sr.getCoverageFraction(), 1e-9);
+    }
 }

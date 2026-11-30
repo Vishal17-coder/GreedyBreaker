@@ -159,15 +159,26 @@ npm run dev
 
 ---
 
-## 10. Current Verified Test Counts (Linux Container Baseline)
+## 10. Feature, Status & Evidence Matrix
+
+| Feature / Capability | Status | Evidence (Code / Tests / Reports) |
+| :--- | :--- | :--- |
+| **5 Greedy Families & Independent Oracles** | Verified | `engine/src/problems/*.cpp`, `ctest` 53/53 (`5,000`-instance randomized brute-force checks) |
+| **Honest Coverage (`EXHAUSTIVE` / `PARTIAL` / `SAMPLED`) & Legacy Alias** | Verified | `engine/src/search/search_engine.cpp`, `ExperimentEndToEndIntegrationTest#testCappedExhaustiveReportsPartialCoverage`, `#testEarlyStopAnyModeReportsPartialCoverage`, `ExperimentServiceIntegrityTest` |
+| **Delta-Debugging Minimization & Minimal-Witness Forensics** | Verified | `engine/src/minimization/minimizer.cpp`, `engine/src/forensics/forensics.cpp`, `MinimizationTest`, `ForensicsTest` |
+| **FIPS 180-4 SHA-256 Digests, `/reproduce` & Tamper Rejection** | Verified | `engine/src/core/sha256.cpp`, `ReproducibilityService.java`, `ExperimentService.java`, `ReproducibilityServiceTest`, `ExperimentServiceIntegrityTest`, `ExperimentEndToEndIntegrationTest` |
+| **Pre-P0.1 vs `HEAD` Throughput Parity** | Verified | `docs/PROGRESS.md` (`knapsack_01`: `90,284` vs `89,170` inst/s; `coin_change`: `186,409` vs `150,478` inst/s) |
+| **Deterministic Explanations + Feature-Flagged AI (`advait2811` / H1–H10)** | Verified | `GET /api/v1/experiments/{id}/explanation`, `ChatFeatureFlagTest`, `ChatEnabledMockE2ETest`, `explanationPanel.test.tsx`, `docs/CHATBOT_INTEGRATION_REPORT.md` |
+
+## 11. Current Verified Test Counts (Linux Container Baseline)
 
 - **C++20 Engine (`ctest`):** 53 / 53 tests passing (5,000-instance randomized brute-force cross-checks for every family, coverage paths, SHA-256 NIST vectors, minimizer, and minimal-witness forensics).
-- **Spring Boot Backend (`./mvnw test`):** 36 / 36 unit & E2E integration tests passing (live engine subprocess execution, SHA-256 verification & `/reproduce`, legacy `RANDOMIZED_SAMPLE` DB/JSON compatibility, portable engine path resolution, deterministic explainer, prompt-safety isolation, rate limiter, and offline `MockProvider` E2E).
+- **Spring Boot Backend (`./mvnw test`):** 41 / 41 unit & E2E integration tests passing (live engine subprocess execution, SHA-256 tamper rejection, `/reproduce`, legacy `RANDOMIZED_SAMPLE` DB/JSON compatibility, `ANY` early-stop & timeout mapping, deterministic explainer, prompt-safety isolation, rate limiter, and offline `MockProvider` E2E).
 - **React Frontend (`vitest --run`, `oxlint`, `tsc`, `vite build`):** 11 / 11 component/route tests passing, 0 lint warnings/errors, clean production bundle.
 
 ---
 
-## 11. AI Explanations (Optional)
+## 12. AI Explanations (Optional)
 
 - **Off by Default (`greedybreaker.chat.enabled=false`):** The entire platform, C++ engine, backend, and frontend build and run cleanly with zero AI keys and zero external network access. Every experiment page still shows an always-on **Deterministic explanation** generated directly from stored counterexample and forensic records (`GET /api/v1/experiments/{id}/explanation`).
 - **What Leaves Your Machine When Enabled:** Only when `GREEDYBREAKER_CHAT_ENABLED=true` and `GEMINI_API_KEY` is provided in the backend environment does `"Ask AI to elaborate"` send data over HTTPS to Google's Gemini API (`generativelanguage.googleapis.com`). Prompts contain strictly:
@@ -185,13 +196,13 @@ npm run dev
 
 ---
 
-## 12. Limitations & Known Deviations
+## 13. Limitations & Known Deviations
 
 See [`docs/DEVIATIONS.md`](docs/DEVIATIONS.md) for a full log of algorithmic bounds, scope boundaries (including bounded empirical search, Huffman $N \le 14$ subset DP ceiling, and element-deletion minimization), and platform notes.
 
 ---
 
-## 13. Project Structure
+## 14. Project Structure
 
 ```text
 GreedyBreaker/
