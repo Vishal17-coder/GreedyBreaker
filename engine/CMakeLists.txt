@@ -61,10 +61,11 @@ target_link_libraries(greedybreaker_cli PRIVATE
 )
 
 if(WIN32)
+    # Optional Windows-only best-effort developer code-signing hook (ignored on Linux/macOS and CI)
     add_custom_command(
         TARGET greedybreaker_cli POST_BUILD
         COMMAND powershell -ExecutionPolicy Bypass -File "${CMAKE_CURRENT_SOURCE_DIR}/scripts/sign_binary.ps1" "$<TARGET_FILE:greedybreaker_cli>"
-        COMMENT "Signing greedybreaker_cli with local certificate for Smart App Control"
+        COMMENT "Optional Windows code-signing for greedybreaker_cli"
     )
 endif()
 
