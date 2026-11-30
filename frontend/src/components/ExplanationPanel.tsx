@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { chatApi, experimentsApi, getErrorMessage } from '../api';
+import { chatApi, experimentsApi, getErrorMessage, isApiError } from '../api';
 import type { ChatMessage, ExplanationResponse, ExperimentStatus } from '../types';
+import { Spinner } from './Shared';
 
 interface BubbleMsg {
   role: 'user' | 'assistant';
@@ -21,10 +22,27 @@ export function ExplanationPanel({
   const [detError, setDetError] = useState('');
 
   const [chatEnabled, setChatEnabled] = useState(false);
+  const [providerConfigured, setProviderConfigured] = useState(false);
   const [messages, setMessages] = useState<BubbleMsg[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [rateLimited, setRateLimited] = useState(false);
+
+  const loadDeterministic = () => {
+    setDetLoading(true);
+    setDetError('');
+    experimentsApi.getExplanation(experimentId)
+      .then((res) => {
+        setDeterministic(res);
+      })
+      .catch((e) => {
+        setDetError(getErrorMessage(e));
+      })
+      .finally(() => {
+        setDetLoading(false);
+      });
+  };
 
   useEffect(() => {
     let active = true;
@@ -47,8 +65,18 @@ export function ExplanationPanel({
   useEffect(() => {
     let active = true;
     chatApi.getStatus()
-      .then((s) => { if (active) setChatEnabled(Boolean(s?.enabled)); })
-      .catch(() => { if (active) setChatEnabled(false); });
+      .then((s) => {
+        if (active) {
+          setChatEnabled(Boolean(s?.enabled));
+          setProviderConfigured(Boolean(s?.providerConfigured));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setChatEnabled(false);
+          setProviderConfigured(false);
+        }
+      });
     return () => { active = false; };
   }, []);
 
@@ -60,6 +88,7 @@ export function ExplanationPanel({
     setInput('');
     setLoading(true);
     setErrorMsg('');
+    setRateLimited(false);
 
     try {
       const payload: ChatMessage[] = nextMsgs
@@ -71,7 +100,12 @@ export function ExplanationPanel({
         { role: 'assistant', text: res.reply, source: res.source, disclaimer: res.disclaimer },
       ]);
     } catch (e) {
-      setErrorMsg(getErrorMessage(e));
+      if (isApiError(e) && e.status === 429) {
+        setRateLimited(true);
+        setErrorMsg('Rate limit exceeded (maximum 10 requests/minute). Please wait before sending another question.');
+      } else {
+        setErrorMsg(getErrorMessage(e));
+      }
     } finally {
       setLoading(false);
     }
@@ -85,10 +119,18 @@ export function ExplanationPanel({
       </div>
       <div className="card-body">
         {detLoading ? (
-          <p className="text-secondary text-sm">Loading stored forensic explanation…</p>
+          <div className="flex items-center gap-2 text-secondary text-sm" role="status">
+            <Spinner />
+            <span>Building deterministic explanation from stored forensics…</span>
+          </div>
         ) : detError ? (
           <div className="alert alert-danger" role="alert">
-            <div className="alert-content text-sm">{detError}</div>
+            <div className="alert-content text-sm">
+              <div>{detError}</div>
+              <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={loadDeterministic}>
+                Retry Explanation
+              </button>
+            </div>
           </div>
         ) : deterministic ? (
           <div>
@@ -105,40 +147,73 @@ export function ExplanationPanel({
         ) : null}
 
         {chatEnabled && (
-          <div style={{ marginTop: 'var(--space-5)', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--color-border-subtle)' }}>
-            <h3 style={{ fontSize: '15px', marginBottom: 'var(--space-3)' }}>Ask AI to elaborate</h3>
+          <div
+            style={{
+              marginTop: 'var(--space-5)',
+              paddingTop: 'var(--space-4)',
+              borderTop: '1px solid var(--color-border-subtle)',
+            }}
+          >
+            <div className="flex items-center justify-between flex-wrap gap-2" style={{ marginBottom: 'var(--space-3)' }}>
+              <h3 style={{ fontSize: '15px', margin: 0 }}>Ask AI to elaborate</h3>
+              {!providerConfigured && (
+                <span className="badge badge-neutral">No AI key configured — template fallback active</span>
+              )}
+            </div>
+
             {messages.length > 0 && (
               <div className="explain-thread">
                 {messages.map((m, idx) => (
                   <div key={idx} className={`explain-msg ${m.role}`}>
                     <div>{m.text}</div>
                     {m.role === 'assistant' && (
-                      <div className="text-xs text-secondary" style={{ marginTop: 4 }}>
-                        {m.source === 'LLM' ? 'AI-generated explanation, not a proof' : 'Deterministic explanation'}
+                      <div style={{ marginTop: 6 }}>
+                        <span
+                          className={`badge ${m.source === 'LLM' ? 'badge-primary' : 'badge-neutral'}`}
+                          style={{ fontSize: '11px' }}
+                        >
+                          {m.source === 'LLM'
+                            ? 'AI-generated explanation, not a proof'
+                            : 'Deterministic explanation'}
+                        </span>
                       </div>
                     )}
                   </div>
                 ))}
-                {loading && <div className="explain-msg assistant">Generating explanation…</div>}
+                {loading && (
+                  <div className="explain-msg assistant flex items-center gap-2" role="status">
+                    <Spinner />
+                    <span>Generating explanation…</span>
+                  </div>
+                )}
               </div>
             )}
-            {errorMsg && (
-              <div className="alert alert-danger" style={{ marginTop: 8 }} role="alert">
+
+            {rateLimited && errorMsg ? (
+              <div className="alert alert-counterexample" style={{ marginTop: 8 }} role="alert">
+                <span className="alert-icon" aria-hidden="true">⏱</span>
                 <div className="alert-content text-sm">{errorMsg}</div>
               </div>
-            )}
+            ) : errorMsg ? (
+              <div className="alert alert-danger" style={{ marginTop: 8 }} role="alert">
+                <span className="alert-icon" aria-hidden="true">⛔</span>
+                <div className="alert-content text-sm">{errorMsg}</div>
+              </div>
+            ) : null}
+
             <div className="explain-input-row">
               <input
                 type="text"
                 className="input"
                 value={input}
                 maxLength={1000}
+                aria-label="Ask AI to elaborate question"
                 placeholder="Ask AI to elaborate on this experiment's stored output…"
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSend()}
               />
               <button type="button" className="btn btn-primary" onClick={handleSend} disabled={loading}>
-                Ask
+                {loading ? 'Sending…' : 'Ask'}
               </button>
             </div>
           </div>
