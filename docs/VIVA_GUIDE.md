@@ -48,3 +48,7 @@
 6. **How is the single-container Docker demo packaged and secured (`Dockerfile`, `docker-compose.yml`)?**
    A 4-stage `Dockerfile` builds `greedybreaker_cli` statically against `libstdc++`/`libgcc`, compiles the React bundle with Vite, embeds `dist/` into Spring Boot `classpath:/static/` (served via `SpaWebConfig.java` without shadowing `/api/**`), and runs as non-root `uid=1001` (`greedybreaker`) in `eclipse-temurin:21-jre`. `GET /api/v1/health` (`HealthController.java`) checks both engine binary executability and H2 database connectivity for the container `HEALTHCHECK`, while `greedybreaker_db` persists H2 state across restarts.
 
+7. **How does the Forensic Replay Player work without fabricating step-by-step oracle states?**
+   `ReplayPlayer.tsx` scrubs directly through `ForensicReport.greedy_trace.steps` captured by the C++20 engine, highlights `divergence_step_index`, displays `critical_greedy_action`, `optimal_alternative_action`, and `causal_consequence` at that step, and renders final greedy vs exact oracle solutions with an inline SVG objective comparison chart (`ReplayPlayer.tsx`, `workbenchUi.test.tsx`). Light/dark theme state persists safely via `try/catch`-guarded `localStorage` defaulting to `prefers-color-scheme` (`ThemeProvider.tsx`).
+
+

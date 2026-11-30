@@ -180,12 +180,13 @@ npm run dev
 | **Pre-P0.1 vs `HEAD` Throughput Parity** | Verified | `docs/PROGRESS.md` (`knapsack_01`: `90,284` vs `89,170` inst/s; `coin_change`: `186,409` vs `150,478` inst/s) |
 | **Deterministic Explanations + Feature-Flagged AI (`advait2811` / H1–H10)** | Verified | `GET /api/v1/experiments/{id}/explanation`, `ChatFeatureFlagTest`, `ChatEnabledMockE2ETest`, `explanationPanel.test.tsx`, `docs/CHATBOT_INTEGRATION_REPORT.md` |
 | **One-Command Docker Demo & Health Check** | Verified | `Dockerfile`, `docker-compose.yml`, `HealthController.java`, `SpaWebConfig.java`, `HealthControllerTest`, live `docker compose up --build` (`uid=1001`, `exp-4648ff8d`) |
+| **Research Workbench UI (Light/Dark, Shell, Replay Player & SVG Charts)** | Verified | `frontend/src/index.css`, `ThemeProvider.tsx`, `Navigation.tsx`, `ReplayPlayer.tsx`, `Shared.tsx`, `oxlint` (`0/0`), `vitest` (`15/15`), `vite build` |
 
 ## 11. Current Verified Test Counts (Linux Container Baseline)
 
 - **C++20 Engine (`ctest`):** 53 / 53 tests passing (5,000-instance randomized brute-force cross-checks for every family, coverage paths, SHA-256 NIST vectors, minimizer, and minimal-witness forensics).
 - **Spring Boot Backend (`./mvnw test`):** 42 / 42 unit & E2E integration tests passing (live engine subprocess execution, health readiness check, SHA-256 tamper rejection, `/reproduce`, legacy `RANDOMIZED_SAMPLE` DB/JSON compatibility, `ANY` early-stop & timeout mapping, deterministic explainer, prompt-safety isolation, rate limiter, and offline `MockProvider` E2E).
-- **React Frontend (`vitest --run`, `oxlint`, `tsc`, `vite build`):** 11 / 11 component/route tests passing, 0 lint warnings/errors, clean production bundle.
+- **React Frontend (`vitest --run`, `oxlint`, `tsc`, `vite build`):** 15 / 15 component/route/replay/theme tests passing (`workbenchUi.test.tsx`, `p05.test.tsx`, `explanationPanel.test.tsx`), 0 lint warnings/errors, clean production bundle.
 
 ---
 

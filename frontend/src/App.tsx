@@ -1,5 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { Navigation } from './components/Navigation';
+import { ThemeProvider } from './components/ThemeProvider';
+import { ToastProvider } from './components/ToastProvider';
+import { AppShell } from './components/Navigation';
 import { HomePage } from './pages/HomePage';
 import { ExperimentsPage } from './pages/ExperimentsPage';
 import { NewExperimentPage } from './pages/NewExperimentPage';
@@ -9,19 +11,22 @@ import { DocsPage } from './pages/DocsPage';
 
 export function AppRoutes() {
   return (
-    <div className="app-layout">
-      <Navigation />
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/experiments" element={<ExperimentsPage />} />
-        <Route path="/experiments/new" element={<NewExperimentPage />} />
-        <Route path="/experiments/:id" element={<ExperimentDetailPage />} />
-        <Route path="/problems" element={<ProblemsPage />} />
-        <Route path="/problems/:problemId" element={<ProblemDetailPage />} />
-        <Route path="/docs" element={<DocsPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </div>
+    <ThemeProvider>
+      <ToastProvider>
+        <AppShell>
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/experiments" element={<ExperimentsPage />} />
+            <Route path="/experiments/new" element={<NewExperimentPage />} />
+            <Route path="/experiments/:id" element={<ExperimentDetailPage />} />
+            <Route path="/problems" element={<ProblemsPage />} />
+            <Route path="/problems/:problemId" element={<ProblemDetailPage />} />
+            <Route path="/docs" element={<DocsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </AppShell>
+      </ToastProvider>
+    </ThemeProvider>
   );
 }
 

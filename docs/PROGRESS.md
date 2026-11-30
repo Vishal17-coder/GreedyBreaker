@@ -65,3 +65,31 @@ vitest: Test Files 2 passed (2), Tests 11 passed (11) (1.17s)
 vite build: 37 modules transformed, built in 547ms
 ```
 
+---
+
+## Tier 2 — Research Workbench UI Redesign & Forensic Replay Player
+
+- **Summary of Changes:**
+  - Replaced legacy stylesheet and top nav with a responsive CSS-variable design token system supporting light & dark modes (`ThemeProvider.tsx`, `ThemeContext.ts`, `ThemeToggle`, `localStorage` guarded with `try/catch` + `prefers-color-scheme` fallback) and accessible sidebar + sticky topbar shell (`Navigation.tsx`, `AppShell`).
+  - Added reusable workbench components in [`Shared.tsx`](../frontend/src/components/Shared.tsx) and [`ToastProvider.tsx`](../frontend/src/components/ToastProvider.tsx): `Card`, `StatTile`, `Badge`, `Tabs`, `DataTable`, `EmptyState`, `ErrorState`, `SkeletonBlock`/`SkeletonCardList`, `ToastProvider`, `CodeBlock` (with copy button), and `InstanceViewer`.
+  - Redesigned `HomePage` (live telemetry stats, quick-start cards, SVG family counterexample breakdown chart), `ExperimentsPage` (search + filter + skeleton/mobile cards), `ProblemsPage`/`ProblemDetailPage`, `NewExperimentPage` (4-step wizard with inline range/limit validation + JSON preview), `DocsPage`, and `ExperimentDetailPage`.
+  - Built [`ReplayPlayer.tsx`](../frontend/src/components/ReplayPlayer.tsx): interactive play/pause/scrubber timeline highlighting the divergence step, side-by-side greedy vs optimal solution cards, and SVG objective gap chart.
+  - Added [`workbenchUi.test.tsx`](../frontend/src/test/workbenchUi.test.tsx) (`4` Vitest tests covering shell, `prefers-color-scheme`/toggle, `HomePage` error/retry, `ReplayPlayer` controls, and `CodeBlock` copy toast).
+
+- **Real Command Output (`powershell -ExecutionPolicy Bypass -File scripts\test-linux.ps1`):**
+```text
+=== [Linux Engine] Running CTest ===
+100% tests passed, 0 tests failed out of 53
+Total Test time (real) =   2.62 sec
+
+=== [Linux Backend] Running Maven tests against Linux engine binary ===
+Tests run: 42, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS (Total time: 26.909 s)
+
+=== [Linux Frontend] Running npm ci, typecheck, lint, test, build ===
+oxlint: Found 0 warnings and 0 errors (26 files, 226ms)
+vitest: Test Files 3 passed (3), Tests 15 passed (15) (1.83s)
+vite build: 42 modules transformed, built in 414ms
+```
+
+
