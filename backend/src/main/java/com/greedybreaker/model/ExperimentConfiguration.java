@@ -24,11 +24,11 @@ public class ExperimentConfiguration {
     private String oracleId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "mode", length = 32, nullable = false)
+    @Column(name = "mode", length = 32, nullable = false, columnDefinition = "VARCHAR(32)")
     private SearchMode mode;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "strategy", length = 32, nullable = false)
+    @Column(name = "strategy", length = 32, nullable = false, columnDefinition = "VARCHAR(32)")
     private SearchStrategy strategy;
 
     @Column(name = "random_seed", nullable = false)

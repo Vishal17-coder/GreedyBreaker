@@ -216,7 +216,7 @@ public class ExperimentService {
             }
         }
         String computedDigest = reproducibilityService.computeResultDigest(
-                sr.getInstancesEvaluated(), sr.getCounterexamplesFound(), sr.getWorstGap(), sr.getAverageGap(),
+                sr.getInstancesEvaluated(), sr.getCounterexamplesFound(), sr.getRawWorstGap(), sr.getRawAverageGap(),
                 minimalInstNode);
         if (sr.getResultDigest() == null || sr.getResultDigest().isBlank()) {
             sr.setResultDigest(computedDigest);

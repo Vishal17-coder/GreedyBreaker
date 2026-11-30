@@ -48,9 +48,9 @@ public class EngineOutputDTO {
         @JsonProperty("failure_rate")
         private double failureRate;
         @JsonProperty("worst_gap")
-        private double worstGap;
+        private Double worstGap;
         @JsonProperty("average_gap")
-        private double averageGap;
+        private Double averageGap;
         @JsonProperty("coverage")
         private String coverage;
         @JsonProperty("coverage_ratio")
@@ -105,10 +105,12 @@ public class EngineOutputDTO {
         public void setCounterexamplesFound(long counterexamplesFound) { this.counterexamplesFound = counterexamplesFound; }
         public double getFailureRate() { return failureRate; }
         public void setFailureRate(double failureRate) { this.failureRate = failureRate; }
-        public double getWorstGap() { return worstGap; }
-        public void setWorstGap(double worstGap) { this.worstGap = worstGap; }
-        public double getAverageGap() { return averageGap; }
-        public void setAverageGap(double averageGap) { this.averageGap = averageGap; }
+        public double getWorstGap() { return worstGap != null ? worstGap : 0.0; }
+        public Double getRawWorstGap() { return worstGap; }
+        public void setWorstGap(Double worstGap) { this.worstGap = worstGap; }
+        public double getAverageGap() { return averageGap != null ? averageGap : 0.0; }
+        public Double getRawAverageGap() { return averageGap; }
+        public void setAverageGap(Double averageGap) { this.averageGap = averageGap; }
         public String getCoverage() { return coverage; }
         public void setCoverage(String coverage) { this.coverage = coverage; }
         public double getCoverageRatio() { return coverageRatio; }

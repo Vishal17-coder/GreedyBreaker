@@ -18,7 +18,7 @@ public class ExperimentExecution {
     private Experiment experiment;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", length = 32, nullable = false)
+    @Column(name = "status", length = 32, nullable = false, columnDefinition = "VARCHAR(32)")
     private ExperimentStatus status;
 
     @Column(name = "has_counterexample", nullable = false)
@@ -43,7 +43,7 @@ public class ExperimentExecution {
     private double elapsedTimeMs = 0.0;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "coverage", length = 32, nullable = false)
+    @Column(name = "coverage", length = 32, nullable = false, columnDefinition = "VARCHAR(32)")
     private SearchCoverage coverage = SearchCoverage.PARTIAL;
 
     @Column(name = "coverage_ratio", nullable = false)

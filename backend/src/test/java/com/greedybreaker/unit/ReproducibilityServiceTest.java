@@ -37,7 +37,7 @@ class ReproducibilityServiceTest {
 
     @Test
     @DisplayName("Integrity hash excludes experiment_id and changes when seed or bounds change")
-    void testIntegrityHashStabilityAndSensitivity() {
+    void testIntegrityHashStabilityAndSensitivity() throws Exception {
         Experiment exp1 = new Experiment("exp-111", "Exp 1", ProblemType.COIN_CHANGE);
         ExperimentConfiguration cfg1 = new ExperimentConfiguration();
         cfg1.setStrategyId("default");
@@ -73,5 +73,10 @@ class ReproducibilityServiceTest {
         assertEquals(64, d1.length());
         assertEquals(d1, d2);
         assertNotEquals(d1, d3);
+
+        // Non-finite +inf gaps serialize as JSON null in C++ (e.g. FEASIBILITY_FAILURE)
+        JsonNode minInst = mapper.readTree("{\"denominations\":[2,7],\"target\":8}");
+        String dNull = service.computeResultDigest(50L, 9L, null, null, minInst);
+        assertEquals("9287eb317010927740d830e8668a361cc3cde10e54bee3518fe396c7d516b15a", dNull);
     }
 }

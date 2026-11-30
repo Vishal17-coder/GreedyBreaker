@@ -75,11 +75,15 @@ public class ReproducibilityService {
     public String computeResultDigest(
             long instancesEvaluated,
             long counterexampleCount,
-            double worstGap,
-            double averageGap,
+            Double worstGap,
+            Double averageGap,
             JsonNode minimalInstance) {
         ObjectNode payload = objectMapper.createObjectNode();
-        payload.put("average_gap", averageGap);
+        if (averageGap == null || !Double.isFinite(averageGap)) {
+            payload.putNull("average_gap");
+        } else {
+            payload.put("average_gap", averageGap);
+        }
         payload.put("counterexample_count", counterexampleCount);
         payload.put("instances_evaluated", instancesEvaluated);
         if (minimalInstance != null && !minimalInstance.isNull()) {
@@ -87,7 +91,11 @@ public class ReproducibilityService {
         } else {
             payload.putNull("minimal_instance");
         }
-        payload.put("worst_gap", worstGap);
+        if (worstGap == null || !Double.isFinite(worstGap)) {
+            payload.putNull("worst_gap");
+        } else {
+            payload.put("worst_gap", worstGap);
+        }
         return sha256Hex(canonicalJson(payload));
     }
 
