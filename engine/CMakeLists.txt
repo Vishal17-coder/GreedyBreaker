@@ -42,6 +42,9 @@ add_library(greedybreaker_core STATIC
     src/search/search_engine.cpp
     src/minimization/minimizer.cpp
     src/forensics/forensics.cpp
+    src/certifiers/coin_certifier.cpp
+    src/certifiers/matroid_certifier.cpp
+    src/cli/command_router.cpp
 )
 
 target_include_directories(greedybreaker_core PUBLIC

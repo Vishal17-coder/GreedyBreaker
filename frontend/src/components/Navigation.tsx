@@ -14,6 +14,7 @@ const PRIMARY_NAV: NavLinkItem[] = [
   { to: '/', label: 'Overview', short: 'OV' },
   { to: '/experiments', label: 'Experiments', short: 'EX', matchPrefix: true },
   { to: '/experiments/new', label: 'New Experiment', short: 'NW' },
+  { to: '/certifier', label: 'Certifier', short: 'CT', matchPrefix: true },
   { to: '/problems', label: 'Problems', short: 'PB', matchPrefix: true },
   { to: '/docs', label: 'Documentation', short: 'DC', matchPrefix: true },
 ];

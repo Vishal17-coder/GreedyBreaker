@@ -19,6 +19,7 @@ add_executable(greedybreaker_tests
     unit/test_search_engine.cpp
     unit/test_minimization.cpp
     unit/test_forensics.cpp
+    unit/test_certifiers.cpp
 )
 
 target_link_libraries(greedybreaker_tests PRIVATE

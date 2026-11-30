@@ -188,6 +188,21 @@ export function HomePage() {
                 </Link>
               </CardBody>
             </Card>
+
+            <Card>
+              <CardHeader>
+                <h3>4. Theory Certifier</h3>
+                <span className="badge badge-primary">Proof / Witness</span>
+              </CardHeader>
+              <CardBody>
+                <p className="text-secondary text-sm mb-4">
+                  Verify Coin Systems via the Kozen-Zaks bound or test Independence Systems for Matroid axioms and constructive failures.
+                </p>
+                <Link to="/certifier" className="btn btn-secondary btn-sm">
+                  Open Certifier →
+                </Link>
+              </CardBody>
+            </Card>
           </div>
         </section>
 

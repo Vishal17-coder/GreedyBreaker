@@ -23,6 +23,9 @@ import type {
   ChatMessage,
   ChatResponse,
   ExplanationResponse,
+  CoinCertifyResponse,
+  MatroidCertifyRequest,
+  MatroidCertifyResponse,
 } from './types';
 
 const BASE_URL = '/api/v1';
@@ -143,6 +146,16 @@ export const chatApi = {
   /** POST /api/v1/chat */
   ask: (experimentId: string, messages: ChatMessage[]): Promise<ChatResponse> =>
     post('/chat', { experimentId, messages }),
+};
+
+export const certifierApi = {
+  /** POST /api/v1/certify/coin-system */
+  certifyCoinSystem: (denominations: number[]): Promise<CoinCertifyResponse> =>
+    post('/certify/coin-system', { denominations }),
+
+  /** POST /api/v1/certify/matroid */
+  certifyMatroid: (req: MatroidCertifyRequest): Promise<MatroidCertifyResponse> =>
+    post('/certify/matroid', req),
 };
 
 // --- Error helpers --------------------------------------------------------

@@ -46,3 +46,10 @@ This document transparently records every intentional limit, approximation bound
 
 - **Windows Smart App Control:** On Windows hosts where Windows Smart App Control (`VerifiedAndReputablePolicyState`) is enforced, unsigned freshly built C++ executables and third-party native Node binaries (`oxlint.win32-x64-msvc.node`) are blocked by OS policy. All official builds, tests, and CI run inside Linux containers (`scripts/test-linux.ps1` / `scripts/test-linux.sh`) or native Linux/macOS/WSL2 toolchains. `engine/scripts/sign_binary.ps1` remains optional and Windows-only.
 - **Reproducibility Hashing:** `integrity_hash` and `result_digest` use unkeyed FIPS 180-4 SHA-256 digests over canonical sorted-key JSON for deterministic verification and tamper-evidence within the workbench. They are integrity digests rather than public-key digital signatures or HMACs.
+
+---
+
+## 5. Theory Certifier Scope & Omissions (Tier 3)
+
+- **Pearson $O(n^3)$ Coin Test Omitted:** `certify_coin` implements exact Kozen-Zaks bounded DP verification ($O(K \cdot (c_{n-1}+c_n))$ up to `denominations.size() <= 25` and `max_denomination <= 10,000`), verified up to $2\times$ bound over 20,000 seeded random systems; Pearson's $O(n^3)$ polynomial algorithm was intentionally skipped rather than included without a 100k-system cross-validation run.
+- **Matroid Bitmask Size Bound:** `certify_matroid` operates over explicit bitmask independence families up to $n \le 12$ ($2^{12} = 4,096$ subsets).

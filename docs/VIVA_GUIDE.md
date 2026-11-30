@@ -51,4 +51,11 @@
 7. **How does the Forensic Replay Player work without fabricating step-by-step oracle states?**
    `ReplayPlayer.tsx` scrubs directly through `ForensicReport.greedy_trace.steps` captured by the C++20 engine, highlights `divergence_step_index`, displays `critical_greedy_action`, `optimal_alternative_action`, and `causal_consequence` at that step, and renders final greedy vs exact oracle solutions with an inline SVG objective comparison chart (`ReplayPlayer.tsx`, `workbenchUi.test.tsx`). Light/dark theme state persists safely via `try/catch`-guarded `localStorage` defaulting to `prefers-color-scheme` (`ThemeProvider.tsx`).
 
+8. **Why does checking targets below $c_{n-1} + c_n$ suffice to certify canonical coin systems?**
+   By the Kozen-Zaks (1994) theorem, any coin system $1 = c_1 < \dots < c_n$ where greedy fails must have a smallest counterexample strictly below $c_{n-1} + c_n$ (`engine/src/certifiers/coin_certifier.cpp`, `POST /api/v1/certify/coin-system`). We verify every integer $1 \le x < c_{n-1} + c_n$ against exact $O(KT)$ DP and cross-validated the certifier over `20,000` seeded random systems up to twice the bound in `CoinCertifierTest`.
+
+9. **How does the Matroid Certifier construct a guaranteed counterexample weighting when exchange fails?**
+   If $(A, B)$ violates exchange ($|A| = k < |B|$ and no $x \in B \setminus A$ preserves independence with $A$), assigning weight $k+2$ to $A$, $k+1$ to $B \setminus A$, and $0$ elsewhere forces descending greedy to lock into $A$ for value $k(k+2)$, whereas $B$ achieves at least $|B|(k+1) \ge (k+1)^2 > k(k+2)$ (`matroid_certifier.cpp`, tested on 3-edge path matchings `3` vs `4`).
+
+
 

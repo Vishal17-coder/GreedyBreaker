@@ -92,4 +92,35 @@ vitest: Test Files 3 passed (3), Tests 15 passed (15) (1.83s)
 vite build: 42 modules transformed, built in 414ms
 ```
 
+---
+
+## Tier 3 — Theory Certifiers (Coin-System Kozen-Zaks & Matroid Edmonds-Rado)
+
+- **Summary of Changes:**
+  - **Protocol Upgrade:** Added [`command_router.hpp`](../engine/include/greedybreaker/cli/command_router.hpp) & [`command_router.cpp`](../engine/src/cli/command_router.cpp) supporting `schema_version: "2.0"` and optional `"command"` field (defaults to `"search"`, plus `certify_coin` and `certify_matroid`; unknown commands and invalid schema versions return structured JSON error codes `"UNKNOWN_COMMAND"` / `"UNSUPPORTED_SCHEMA_VERSION"`). Refactored [`EngineProcessSupervisor.java`](../backend/src/main/java/com/greedybreaker/service/EngineProcessSupervisor.java) with shared `runSubprocess(...)` + `executeCommand(...)`.
+  - **Coin-System Certifier (`certify_coin`, `POST /api/v1/certify/coin-system`):** Validates unique positive coins containing `1` (`K <= 25`, `max <= 10,000`) and evaluates all targets `1 .. c_{n-1} + c_n - 1` using greedy vs independent unbounded DP (Kozen-Zaks bound). Cross-checked across **20,000** seeded randomized coin systems up to $2 \times (c_{n-1}+c_n)$ in `CoinCertifierTest.Randomized20000SystemsMatchExactReferenceUpToTwiceBound`. (Pearson's $O(n^3)$ test intentionally omitted per scope rule and documented in `docs/DEVIATIONS.md`.)
+  - **Matroid Certifier (`certify_matroid`, `POST /api/v1/certify/matroid`):** Bitmask verifier over ground set $n \le 12$ checking Non-Empty, Hereditary, and Exchange axioms with presets (`uniform`, `partition`, `graphic_k4`, `path3_matchings`) plus custom subset families. Certifies `MATROID` across `25` seeded random-weight brute-force trials, or constructs the exact witness weighting (`k+2` on `A`, `k+1` on `B \ A`, `0` elsewhere) and compares greedy vs brute-force values (`3` vs `4` on `path3_matchings`).
+  - **Frontend Workbench:** Added [`CertifierPage.tsx`](../frontend/src/pages/CertifierPage.tsx) (`/certifier`, 2 tabs, constructive witness table, and interactive `ReplayPlayer` witness animation) plus [`certifier.test.tsx`](../frontend/src/test/certifier.test.tsx) and [`CertifierControllerTest.java`](../backend/src/test/java/com/greedybreaker/integration/CertifierControllerTest.java).
+
+- **Real Command Output (`powershell -ExecutionPolicy Bypass -File scripts\test-linux.ps1`):**
+```text
+=== [Linux Engine] Running CTest ===
+54/57 ProtocolRouterTest.CommandOmittedDefaultsToSearchExplicitAndUnknownCommandFailCleanly ... Passed 0.02 sec
+55/57 CoinCertifierTest.CanonicalAndNonCanonicalSystems ........................................ Passed 0.02 sec
+56/57 CoinCertifierTest.Randomized20000SystemsMatchExactReferenceUpToTwiceBound ................ Passed 2.24 sec
+57/57 MatroidCertifierTest.PresetsAndConstructiveExchangeWitness ............................... Passed 0.02 sec
+100% tests passed, 0 tests failed out of 57 (Total Test time = 4.62 sec)
+
+=== [Linux Backend] Running Maven tests against Linux engine binary ===
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0 -- CertifierControllerTest
+Tests run: 44, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS (Total time: 18.313 s)
+
+=== [Linux Frontend] Running npm ci, typecheck, lint, test, build ===
+oxlint: Found 0 warnings and 0 errors (28 files, 199ms)
+vitest: Test Files 4 passed (4), Tests 17 passed (17) (1.49s)
+vite build: 43 modules transformed, built in 926ms
+```
+
+
 

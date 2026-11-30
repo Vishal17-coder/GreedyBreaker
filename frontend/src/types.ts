@@ -447,3 +447,74 @@ export const SEARCH_STRATEGY_INFO: Record<SearchStrategy, { label: string; descr
     description: 'Combine exhaustive enumeration with randomized sampling. Balances coverage and efficiency.',
   },
 };
+
+// --- Tier 3 Theory Certifiers --------------------------------------------
+
+export interface CoinCertifyResponse {
+  schema_version: string;
+  command: string;
+  denominations: number[];
+  verdict: 'CANONICAL' | 'NON_CANONICAL';
+  kozen_zaks_bound: number;
+  max_amount_checked: number;
+  amounts_checked: number;
+  complexity: string;
+  theorem: string;
+  smallest_counterexample: number | null;
+  greedy_coins: number[];
+  optimal_coins: number[];
+  greedy_count: number;
+  optimal_count: number;
+  gap: number;
+}
+
+export interface MatroidCertifyRequest {
+  preset?: string;
+  ground_set_size?: number;
+  independent_sets?: number[][];
+  labels?: string[];
+  seed?: number;
+  weight_trials?: number;
+}
+
+export interface MatroidTrialSummary {
+  trial_index: number;
+  weights: number[];
+  greedy_set: number[];
+  optimal_set: number[];
+  greedy_value: number;
+  optimal_value: number;
+  matched: boolean;
+}
+
+export interface MatroidCertifyResponse {
+  schema_version: string;
+  command: string;
+  preset: string;
+  ground_set_size: number;
+  labels: string[];
+  independent_set_count: number;
+  verdict: 'MATROID' | 'NOT_MATROID';
+  axiom_non_empty: boolean;
+  axiom_hereditary: boolean;
+  axiom_exchange: boolean;
+  axiom_violated: string;
+  violating_pair: {
+    a: number[];
+    b: number[];
+    k: number;
+  };
+  witness_weights: number[];
+  greedy_result: {
+    selected: number[];
+    value: number;
+  };
+  optimal_result: {
+    selected: number[];
+    value: number;
+  };
+  random_weight_trials_count: number;
+  all_trials_matched: boolean;
+  random_weight_trials: MatroidTrialSummary[];
+  theorem: string;
+}
