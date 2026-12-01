@@ -20,11 +20,16 @@ void to_json(nlohmann::json& j, const ForensicReport& rep) {
         {"instance_summary", rep.instance_summary},
         {"instance_data", rep.instance_data},
         {"greedy_strategy", rep.greedy_strategy},
+        {"greedy_feasible", rep.greedy_feasible},
         {"greedy_solution", rep.greedy_solution},
         {"greedy_objective", rep.greedy_objective},
+        {"greedy_items_selected", rep.greedy_items_selected},
         {"optimal_method", rep.optimal_method},
+        {"oracle_confidence", rep.oracle_confidence},
         {"optimal_solution", rep.optimal_solution},
         {"optimal_objective", rep.optimal_objective},
+        {"oracle_items_selected", rep.oracle_items_selected},
+        {"verification_status", rep.verification_status},
         {"absolute_gap", rep.absolute_gap},
         {"relative_gap", rep.relative_gap},
         {"failure_percent", rep.failure_percent},
@@ -44,11 +49,20 @@ void from_json(const nlohmann::json& j, ForensicReport& rep) {
     rep.instance_summary = j.value("instance_summary", "");
     if (j.contains("instance_data")) rep.instance_data = j.at("instance_data");
     rep.greedy_strategy = j.value("greedy_strategy", "");
+    rep.greedy_feasible = j.value("greedy_feasible", true);
     rep.greedy_solution = j.value("greedy_solution", "");
     rep.greedy_objective = core::read_double_or_default(j, "greedy_objective", 0.0);
+    if (j.contains("greedy_items_selected") && j.at("greedy_items_selected").is_array()) {
+        rep.greedy_items_selected = j.at("greedy_items_selected").get<std::vector<int64_t>>();
+    }
     rep.optimal_method = j.value("optimal_method", "");
+    rep.oracle_confidence = j.value("oracle_confidence", "EXACT");
     rep.optimal_solution = j.value("optimal_solution", "");
     rep.optimal_objective = core::read_double_or_default(j, "optimal_objective", 0.0);
+    if (j.contains("oracle_items_selected") && j.at("oracle_items_selected").is_array()) {
+        rep.oracle_items_selected = j.at("oracle_items_selected").get<std::vector<int64_t>>();
+    }
+    rep.verification_status = j.value("verification_status", "OPTIMAL");
     rep.absolute_gap = core::read_double_or_default(j, "absolute_gap", 0.0);
     rep.relative_gap = core::read_double_or_default(j, "relative_gap", 1.0);
     rep.failure_percent = j.contains("failure_percent") && j.at("failure_percent").is_number()
@@ -77,11 +91,16 @@ ForensicReport ForensicAnalyzer::analyze(
     rep.instance_data = instance_json;
     rep.instance_summary = instance_json.dump();
     rep.greedy_strategy = greedy_strategy;
+    rep.greedy_feasible = greedy.feasible;
     rep.greedy_solution = greedy.solution_description;
     rep.greedy_objective = greedy.objective_value;
+    rep.greedy_items_selected = greedy.items_selected;
     rep.optimal_method = oracle.oracle_method;
+    rep.oracle_confidence = std::string(core::to_string(oracle.confidence));
     rep.optimal_solution = oracle.solution_description;
     rep.optimal_objective = oracle.optimal_value;
+    rep.oracle_items_selected = oracle.items_selected;
+    rep.verification_status = std::string(core::to_string(verification.status));
     rep.absolute_gap = verification.absolute_gap;
     rep.relative_gap = verification.relative_gap;
     rep.failure_percent = verification.failure_percent;
@@ -105,45 +124,90 @@ ForensicReport ForensicAnalyzer::analyze(
             opt_counts[c]++;
         }
 
-        for (size_t i = 0; i < greedy.items_selected.size(); ++i) {
-            int64_t gc = greedy.items_selected[i];
-            if (opt_counts[gc] > 0) {
-                opt_counts[gc]--;
-            } else {
-                // First divergence step!
-                rep.divergence_step_index = static_cast<int64_t>(i);
-                if (i < greedy.trace.size()) {
-                    rep.critical_greedy_action = greedy.trace.step_at(i).action_description;
+        if (!greedy.items_selected.empty()) {
+            for (size_t i = 0; i < greedy.items_selected.size(); ++i) {
+                int64_t gc = greedy.items_selected[i];
+                if (opt_counts[gc] > 0) {
+                    opt_counts[gc]--;
                 } else {
-                    rep.critical_greedy_action = "Selected coin " + std::to_string(gc);
-                }
+                    // First divergence step!
+                    rep.divergence_step_index = static_cast<int64_t>(i);
+                    if (i < greedy.trace.size()) {
+                        rep.critical_greedy_action = greedy.trace.step_at(i).action_description;
+                    } else {
+                        rep.critical_greedy_action = "Selected coin " + std::to_string(gc);
+                    }
 
-                if (!oracle.items_selected.empty()) {
-                    rep.optimal_alternative_action = "Optimal selection uses coin " + std::to_string(oracle.items_selected.front());
+                    if (!oracle.items_selected.empty()) {
+                        rep.optimal_alternative_action = "Optimal selection uses coin " + std::to_string(oracle.items_selected.front());
+                    } else {
+                        rep.optimal_alternative_action = "UNAVAILABLE";
+                    }
+
+                    std::ostringstream oss;
+                    oss << "Greedily selecting coin " << gc << " left a residual amount requiring "
+                        << (greedy.objective_value - static_cast<double>(i + 1)) << " additional coins, exceeding optimal total "
+                        << oracle.optimal_value << ".";
+                    rep.causal_consequence = oss.str();
+                    rep.evidence_confidence = "HIGH_CONFIDENCE_EVIDENCE";
+                    return rep;
+                }
+            }
+        } else {
+            // Greedy stalled on a feasibility dead-end before completing the target sum:
+            // scan its trace steps ("Selected coin ...") to pinpoint the divergent pick.
+            for (size_t i = 0; i < greedy.trace.size(); ++i) {
+                const auto& step = greedy.trace.step_at(i);
+                const std::string prefix = "Selected coin ";
+                if (step.action_description.rfind(prefix, 0) == 0) {
+                    try {
+                        int64_t gc = std::stoll(step.action_description.substr(prefix.size()));
+                        if (opt_counts[gc] > 0) {
+                            opt_counts[gc]--;
+                            continue;
+                        }
+                        rep.divergence_step_index = static_cast<int64_t>(i);
+                        rep.critical_greedy_action = step.action_description;
+                        rep.optimal_alternative_action = !oracle.items_selected.empty()
+                            ? ("Optimal selection uses coin " + std::to_string(oracle.items_selected.front()))
+                            : "UNAVAILABLE";
+                        std::ostringstream oss;
+                        oss << "Greedily selecting coin " << gc
+                            << " trapped the residual target in an unsolvable dead-end, whereas the optimal solution achieved "
+                            << oracle.optimal_value << " coins.";
+                        rep.causal_consequence = oss.str();
+                        rep.evidence_confidence = "HIGH_CONFIDENCE_EVIDENCE";
+                        return rep;
+                    } catch (...) {}
                 } else {
-                    rep.optimal_alternative_action = "UNAVAILABLE";
+                    rep.divergence_step_index = static_cast<int64_t>(i);
+                    rep.critical_greedy_action = step.action_description;
+                    rep.optimal_alternative_action = !oracle.items_selected.empty()
+                        ? ("Optimal selection uses coin " + std::to_string(oracle.items_selected.front()))
+                        : "UNAVAILABLE";
+                    std::ostringstream oss;
+                    oss << "Greedy solver stalled in an infeasible state, whereas the exact oracle reached the target in "
+                        << oracle.optimal_value << " coins.";
+                    rep.causal_consequence = oss.str();
+                    rep.evidence_confidence = "HIGH_CONFIDENCE_EVIDENCE";
+                    return rep;
                 }
-
-                std::ostringstream oss;
-                oss << "Greedily selecting coin " << gc << " left a residual amount requiring "
-                    << (greedy.objective_value - static_cast<double>(i + 1)) << " additional coins, exceeding optimal total "
-                    << oracle.optimal_value << ".";
-                rep.causal_consequence = oss.str();
-                rep.evidence_confidence = "HIGH_CONFIDENCE_EVIDENCE";
-                return rep;
             }
         }
     } else if (problem_type == "knapsack_01") {
         std::set<int64_t> opt_set(oracle.items_selected.begin(), oracle.items_selected.end());
+        std::set<int64_t> greedy_set(greedy.items_selected.begin(), greedy.items_selected.end());
         for (size_t i = 0; i < greedy.trace.size(); ++i) {
             const auto& step = greedy.trace.step_at(i);
-            if (step.action_description.rfind("Selected", 0) == 0 && !step.candidates_considered.empty()) {
+            const bool is_selected = step.action_description.rfind("Selected", 0) == 0;
+            const bool is_override = step.action_description.find("override: selected") != std::string::npos;
+            if ((is_selected || is_override) && !step.candidates_considered.empty()) {
                 const std::string& id_str = step.candidates_considered[0].identifier;
                 auto pos = id_str.find("Item ");
                 if (pos != std::string::npos) {
                     try {
                         int64_t itm_id = std::stoll(id_str.substr(pos + 5));
-                        if (opt_set.find(itm_id) == opt_set.end()) {
+                        if (greedy_set.count(itm_id) && opt_set.find(itm_id) == opt_set.end()) {
                             rep.divergence_step_index = static_cast<int64_t>(i);
                             rep.critical_greedy_action = step.action_description;
                             rep.optimal_alternative_action = "Optimal solution excludes item " + std::to_string(itm_id) + " to preserve capacity for higher total value set.";
@@ -232,6 +296,19 @@ ForensicReport ForensicAnalyzer::analyze(
                 rep.evidence_confidence = "HIGH_CONFIDENCE_EVIDENCE";
                 return rep;
             }
+        }
+    } else if (problem_type == "huffman_coding") {
+        if (!greedy.trace.empty()) {
+            const auto& step = greedy.trace.step_at(0);
+            rep.divergence_step_index = 0;
+            rep.critical_greedy_action = step.action_description;
+            rep.optimal_alternative_action = "Bottom-up Huffman merge of lowest-frequency symbol pair rather than top-down partition.";
+            std::ostringstream oss;
+            oss << "Top-down Shannon-Fano partition fixed suboptimal code lengths, yielding total weighted length "
+                << greedy.objective_value << " vs Huffman optimal " << oracle.optimal_value << ".";
+            rep.causal_consequence = oss.str();
+            rep.evidence_confidence = "HIGH_CONFIDENCE_EVIDENCE";
+            return rep;
         }
     }
 

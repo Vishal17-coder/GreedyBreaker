@@ -6,6 +6,7 @@ import {
   buildCounterexampleJsonExport,
   buildCounterexampleLatexExport,
 } from '../utils/counterexampleExport';
+import { resolveWitnessPresentation } from '../utils/witnessResolution';
 import type {
   ExperimentDetail,
   ExperimentStatus,
@@ -160,20 +161,21 @@ function OverviewTab({
   const noCounterexample = status === 'NO_COUNTEREXAMPLE';
   const hasTerminalIssue = NON_SUCCESS_TERMINAL_STATUSES.has(status);
   const issueInfo = hasTerminalIssue ? getTerminalIssueInfo(status, executionResult) : null;
-  const witnessInstance = counterexample?.minimal_instance ?? sr?.best_instance;
+  const witness = resolveWitnessPresentation(executionResult, counterexample, forensics, 'minimized');
+  const witnessInstance = witness.instance;
   const traceSteps = forensics?.greedy_trace?.steps ?? [];
 
   return (
     <div>
-      {hasCounterexample && sr?.best_verification && (
+      {hasCounterexample && witness.verification && (
         <div className="alert alert-counterexample mb-6" role="status">
           <span className="alert-icon" aria-hidden="true">⚠</span>
           <div className="alert-content">
             <h2 style={{ fontSize: '18px', margin: 0 }}>Counterexample Discovered &amp; Verified</h2>
             <p className="text-sm text-secondary" style={{ marginTop: 6 }}>
-              Greedy achieved <strong>{formatValue(sr.best_verification.greedy_value)}</strong> while exact oracle achieved{' '}
-              <strong>{formatValue(sr.best_verification.optimal_value)}</strong> (suboptimality gap:{' '}
-              <strong>{formatValue(sr.best_verification.absolute_gap)}</strong>).
+              Greedy achieved <strong>{formatValue(witness.verification.greedy_value)}</strong> while exact oracle achieved{' '}
+              <strong>{formatValue(witness.verification.optimal_value)}</strong> (suboptimality gap:{' '}
+              <strong>{formatValue(witness.verification.absolute_gap)}</strong>).
             </p>
             <div className="flex gap-3 flex-wrap mt-4">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => onSelectTab('counterexample')}>
@@ -257,14 +259,14 @@ function OverviewTab({
           criticalGreedyAction={forensics?.critical_greedy_action}
           optimalAlternativeAction={forensics?.optimal_alternative_action}
           causalConsequence={forensics?.causal_consequence}
-          greedyValue={sr?.best_verification?.greedy_value ?? sr?.best_greedy?.objective_value}
-          optimalValue={sr?.best_verification?.optimal_value ?? sr?.best_oracle?.optimal_value}
-          absoluteGap={sr?.best_verification?.absolute_gap}
-          failurePercent={sr?.best_verification?.failure_percent}
-          greedyItemsSelected={sr?.best_greedy?.items_selected}
-          oracleItemsSelected={sr?.best_oracle?.items_selected}
-          greedyDescription={sr?.best_greedy?.solution_description}
-          oracleDescription={sr?.best_oracle?.solution_description}
+          greedyValue={witness.greedyValue}
+          optimalValue={witness.optimalValue}
+          absoluteGap={witness.absoluteGap}
+          failurePercent={witness.failurePercent}
+          greedyItemsSelected={witness.greedyItemsSelected}
+          oracleItemsSelected={witness.oracleItemsSelected}
+          greedyDescription={witness.greedyDescription}
+          oracleDescription={witness.oracleDescription}
         />
       )}
 
@@ -329,6 +331,7 @@ function downloadTextFile(filename: string, content: string) {
 function CounterexampleTab({
   experiment,
   cx,
+  forensics,
   status,
   executionResult,
   onRetry,
@@ -336,6 +339,7 @@ function CounterexampleTab({
 }: {
   experiment: ExperimentDetail;
   cx: CounterexampleDTO | null;
+  forensics?: ForensicReport | null;
   status: string;
   executionResult: ExecutionResult | null;
   onRetry: () => void;
@@ -365,7 +369,7 @@ function CounterexampleTab({
   }
 
   const v = cx.final_verification;
-  const sr = executionResult?.search_result;
+  const witness = resolveWitnessPresentation(executionResult, cx, forensics ?? null, 'minimized');
 
   return (
     <div>
@@ -390,10 +394,10 @@ function CounterexampleTab({
                   <td className="text-secondary text-sm">Objective Value</td>
                   <td className="mono font-bold" style={{ color: 'var(--color-warn)' }}>{formatValue(v.greedy_value)}</td>
                 </tr>
-                {sr?.best_greedy?.solution_description && (
+                {witness.greedyDescription && (
                   <tr>
                     <td className="text-secondary text-sm">Selected Elements</td>
-                    <td className="mono">{sr.best_greedy.solution_description}</td>
+                    <td className="mono">{witness.greedyDescription}</td>
                   </tr>
                 )}
               </tbody>
@@ -408,10 +412,10 @@ function CounterexampleTab({
                   <td className="text-secondary text-sm">Objective Value</td>
                   <td className="mono font-bold" style={{ color: 'var(--color-success)' }}>{formatValue(v.optimal_value)}</td>
                 </tr>
-                {sr?.best_oracle?.solution_description && (
+                {witness.oracleDescription && (
                   <tr>
                     <td className="text-secondary text-sm">Selected Elements</td>
-                    <td className="mono">{sr.best_oracle.solution_description}</td>
+                    <td className="mono">{witness.oracleDescription}</td>
                   </tr>
                 )}
               </tbody>
@@ -495,12 +499,14 @@ function CounterexampleTab({
 
 function ForensicsTab({
   report,
+  counterexample,
   status,
   executionResult,
   onRetry,
   retrying,
 }: {
   report: ForensicReport | null;
+  counterexample?: CounterexampleDTO | null;
   status: string;
   executionResult: ExecutionResult | null;
   onRetry: () => void;
@@ -526,7 +532,7 @@ function ForensicsTab({
   }
 
   const trace = report.greedy_trace;
-  const sr = executionResult?.search_result;
+  const witness = resolveWitnessPresentation(executionResult, counterexample ?? null, report, 'minimized');
 
   return (
     <div>
@@ -537,14 +543,14 @@ function ForensicsTab({
           criticalGreedyAction={report.critical_greedy_action}
           optimalAlternativeAction={report.optimal_alternative_action}
           causalConsequence={report.causal_consequence}
-          greedyValue={sr?.best_verification?.greedy_value ?? sr?.best_greedy?.objective_value}
-          optimalValue={sr?.best_verification?.optimal_value ?? sr?.best_oracle?.optimal_value}
-          absoluteGap={sr?.best_verification?.absolute_gap}
-          failurePercent={sr?.best_verification?.failure_percent}
-          greedyItemsSelected={sr?.best_greedy?.items_selected}
-          oracleItemsSelected={sr?.best_oracle?.items_selected}
-          greedyDescription={sr?.best_greedy?.solution_description}
-          oracleDescription={sr?.best_oracle?.solution_description}
+          greedyValue={witness.greedyValue}
+          optimalValue={witness.optimalValue}
+          absoluteGap={witness.absoluteGap}
+          failurePercent={witness.failurePercent}
+          greedyItemsSelected={witness.greedyItemsSelected}
+          oracleItemsSelected={witness.oracleItemsSelected}
+          greedyDescription={witness.greedyDescription}
+          oracleDescription={witness.oracleDescription}
         />
       )}
 
@@ -932,11 +938,16 @@ export function ExperimentDetailPage() {
                   <span>Seed: <code className="mono">{experiment.configuration?.random_seed}</code></span>
                 </div>
               </div>
-              {isTerminalStatus(experiment.status) && (
-                <button type="button" className="btn btn-secondary btn-sm" onClick={handleReproduce} disabled={reproducing}>
-                  {reproducing ? <Spinner /> : '⟳ Reproduce'}
-                </button>
-              )}
+              <div className="flex gap-2 flex-wrap">
+                <Link to={`/visualizer?experimentId=${encodeURIComponent(experiment.id)}`} className="btn btn-secondary btn-sm">
+                  Pipeline Visualizer →
+                </Link>
+                {isTerminalStatus(experiment.status) && (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={handleReproduce} disabled={reproducing}>
+                    {reproducing ? <Spinner /> : '⟳ Reproduce'}
+                  </button>
+                )}
+              </div>
             </div>
           </CardBody>
         </Card>
@@ -975,6 +986,7 @@ export function ExperimentDetailPage() {
                   <CounterexampleTab
                     experiment={experiment}
                     cx={counterexample}
+                    forensics={forensics}
                     status={experiment.status}
                     executionResult={executionResult}
                     onRetry={handleRetry}
@@ -986,6 +998,7 @@ export function ExperimentDetailPage() {
                 <div id="tabpanel-forensics" role="tabpanel" aria-labelledby="tab-forensics">
                   <ForensicsTab
                     report={forensics}
+                    counterexample={counterexample}
                     status={experiment.status}
                     executionResult={executionResult}
                     onRetry={handleRetry}

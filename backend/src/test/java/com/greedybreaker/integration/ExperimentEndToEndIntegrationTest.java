@@ -542,4 +542,69 @@ class ExperimentEndToEndIntegrationTest {
         String travBody = traversalRes.getBody() != null ? traversalRes.getBody() : "";
         assertFalse(travBody.contains("spring.datasource.url"));
     }
+
+    @Test
+    @Order(13)
+    @DisplayName("E2E: Minimized counterexample forensics, items, objectives, and explanation strictly match minimal witness")
+    void testMinimizedForensicsAndExplanationMatchMinimalWitness() throws Exception {
+        CreateExperimentRequest req = new CreateExperimentRequest();
+        req.setName("Minimized Forensics Consistency Test");
+        req.setProblemType(ProblemType.KNAPSACK_01);
+        req.setStrategyId("value_density_descending");
+        req.setOracleId("dp_exact");
+        req.setMode(SearchMode.ANY);
+        req.setStrategy(SearchStrategy.EXHAUSTIVE);
+        req.setRandomSeed(42L);
+        req.setMaxCandidates(500L);
+        req.setMaxTimeMs(5000L);
+        req.setSearchSpace(objectMapper.readTree("""
+            {
+                "item_count": { "min": 4, "max": 4 },
+                "weight_range": { "min": 1, "max": 8 },
+                "value_range": { "min": 5, "max": 30 },
+                "capacity_range": { "min": 6, "max": 10 }
+            }
+        """));
+
+        String expId = restTemplate.postForEntity("/api/v1/experiments", req, ExperimentSummaryDTO.class)
+                .getBody().getId();
+        ExecutionResultDTO runRes = restTemplate.postForEntity(
+                "/api/v1/experiments/" + expId + "/run", null, ExecutionResultDTO.class).getBody();
+        assertNotNull(runRes);
+        assertEquals(ExperimentStatus.COMPLETED, runRes.getStatus());
+
+        ResponseEntity<CounterexampleDTO> cxRes = restTemplate.getForEntity(
+                "/api/v1/experiments/" + expId + "/counterexamples", CounterexampleDTO.class);
+        assertEquals(HttpStatus.OK, cxRes.getStatusCode());
+        CounterexampleDTO cx = cxRes.getBody();
+
+        ResponseEntity<ForensicReportDTO> frRes = restTemplate.getForEntity(
+                "/api/v1/experiments/" + expId + "/forensics", ForensicReportDTO.class);
+        assertEquals(HttpStatus.OK, frRes.getStatusCode());
+        ForensicReportDTO fr = frRes.getBody();
+
+        ResponseEntity<ExplanationResponseDTO> explRes = restTemplate.getForEntity(
+                "/api/v1/experiments/" + expId + "/explanation", ExplanationResponseDTO.class);
+        assertEquals(HttpStatus.OK, explRes.getStatusCode());
+        ExplanationResponseDTO expl = explRes.getBody();
+
+        assertNotNull(cx);
+        assertNotNull(fr);
+        assertNotNull(expl);
+        assertTrue(cx.getReductionSteps() >= 0);
+        assertEquals(cx.getMinimalInstance(), fr.getInstanceData());
+        assertEquals(cx.getFinalVerification().getGreedyValue(), fr.getGreedyObjective(), 1e-6);
+        assertEquals(cx.getFinalVerification().getOptimalValue(), fr.getOptimalObjective(), 1e-6);
+        assertEquals("EXACT", fr.getOracleConfidence());
+        assertEquals("OPTIMALITY_FAILURE", fr.getVerificationStatus());
+        assertNotNull(fr.getGreedyItemsSelected());
+        assertNotNull(fr.getOracleItemsSelected());
+        assertNotNull(fr.getGreedySolution());
+        assertNotNull(fr.getOptimalSolution());
+        assertNotNull(fr.getGreedyTrace());
+        int minimalItemCount = cx.getMinimalInstance().get("items").size();
+        assertEquals(minimalItemCount, fr.getGreedyTrace().getSteps().size());
+        assertTrue(expl.getExplanation().contains(String.valueOf(fr.getOptimalObjective().intValue()))
+                || expl.getExplanation().contains(String.valueOf(fr.getOptimalObjective())));
+    }
 }

@@ -94,12 +94,26 @@ export interface HuffmanSearchSpace {
   frequency_range: { min: number; max: number };
 }
 
+export interface SetCoverSearchSpace {
+  universe_size: { min: number; max: number };
+  subset_count: { min: number; max: number };
+  subset_size_range: { min: number; max: number };
+}
+
+export interface BinPackingSearchSpace {
+  item_count: { min: number; max: number };
+  size_range: { min: number; max: number };
+  capacity_range: { min: number; max: number };
+}
+
 export type SearchSpace =
   | CoinChangeSearchSpace
   | KnapsackSearchSpace
   | ActivitySelectionSearchSpace
   | FractionalKnapsackSearchSpace
   | HuffmanSearchSpace
+  | SetCoverSearchSpace
+  | BinPackingSearchSpace
   | Record<string, unknown>;
 
 // --- Create Experiment Request -------------------------------------------
@@ -195,11 +209,19 @@ export interface ValidationResult {
 
 // --- Engine Output structures (from EngineOutputDTO) ----------------------
 
+export interface EngineMetrics {
+  execution_time_ns: number;
+  execution_time_ms: number;
+  states_evaluated: number;
+}
+
 export interface EngineGreedyResult {
   feasible: boolean;
   objective_value: number;
   items_selected: number[];
   solution_description: string;
+  trace?: EngineTrace | null;
+  metrics?: EngineMetrics | null;
 }
 
 export interface EngineOracleResult {
@@ -208,6 +230,7 @@ export interface EngineOracleResult {
   items_selected: number[];
   oracle_method: string;
   solution_description: string;
+  metrics?: EngineMetrics | null;
 }
 
 export interface EngineVerificationResult {
@@ -218,6 +241,7 @@ export interface EngineVerificationResult {
   absolute_gap: number;
   relative_gap: number;
   failure_percent: number;
+  summary?: string;
 }
 
 export interface EngineTraceStep {
@@ -293,6 +317,21 @@ export interface CounterexampleDTO {
 export interface ForensicReport {
   experiment_id: string;
   problem_type: string;
+  instance_data?: Record<string, unknown> | null;
+  greedy_strategy?: string | null;
+  greedy_feasible?: boolean | null;
+  greedy_solution?: string | null;
+  greedy_objective?: number | null;
+  greedy_items_selected?: number[] | null;
+  optimal_method?: string | null;
+  oracle_confidence?: string | null;
+  optimal_solution?: string | null;
+  optimal_objective?: number | null;
+  oracle_items_selected?: number[] | null;
+  verification_status?: string | null;
+  absolute_gap?: number | null;
+  relative_gap?: number | null;
+  failure_percent?: number | null;
   divergence_step_index: number;
   critical_greedy_action: string;
   optimal_alternative_action: string;

@@ -12,6 +12,7 @@ import { CashMachineLabPage } from './pages/CashMachineLabPage';
 import { LabsPage } from './pages/LabsPage';
 import { FailureAtlasPage } from './pages/FailureAtlasPage';
 import { DocsPage } from './pages/DocsPage';
+import { VisualizerPage } from './pages/VisualizerPage';
 
 export function AppRoutes() {
   return (
@@ -20,6 +21,7 @@ export function AppRoutes() {
         <AppShell>
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/visualizer" element={<VisualizerPage />} />
             <Route path="/experiments" element={<ExperimentsPage />} />
             <Route path="/experiments/new" element={<NewExperimentPage />} />
             <Route path="/experiments/:id" element={<ExperimentDetailPage />} />

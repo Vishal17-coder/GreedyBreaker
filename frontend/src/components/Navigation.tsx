@@ -12,6 +12,7 @@ interface NavLinkItem {
 
 const PRIMARY_NAV: NavLinkItem[] = [
   { to: '/', label: 'Overview', short: 'OV' },
+  { to: '/visualizer', label: 'Pipeline Visualizer', short: 'VZ', matchPrefix: true },
   { to: '/experiments', label: 'Experiments', short: 'EX', matchPrefix: true },
   { to: '/experiments/new', label: 'New Experiment', short: 'NW' },
   { to: '/certifier', label: 'Certifier', short: 'CT', matchPrefix: true },

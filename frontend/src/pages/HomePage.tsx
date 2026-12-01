@@ -82,6 +82,9 @@ export function HomePage() {
               <Link to="/experiments/new" className="btn btn-primary btn-lg" id="home-create-experiment">
                 + Launch Counterexample Search
               </Link>
+              <Link to="/visualizer" className="btn btn-secondary btn-lg" id="home-open-visualizer">
+                Inspect Execution Pipeline
+              </Link>
               <Link to="/experiments" className="btn btn-secondary btn-lg">
                 Browse Experiments
               </Link>

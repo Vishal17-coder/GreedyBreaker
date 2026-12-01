@@ -1,5 +1,6 @@
 package com.greedybreaker.chat;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.greedybreaker.dto.engine.EngineOutputDTO;
 import com.greedybreaker.exception.ResourceNotFoundException;
@@ -88,15 +89,29 @@ public class ChatContextBuilder {
         Counterexample ce = counterexampleRepository.findByExecutionId(exec.getId()).orElse(null);
         ForensicReportEntity fr = forensicReportRepository.findByExecutionId(exec.getId()).orElse(null);
 
-        List<Object> greedyItems = (sr != null && sr.getBestGreedy() != null && sr.getBestGreedy().getItemsSelected() != null)
-                ? sr.getBestGreedy().getItemsSelected()
-                : Collections.emptyList();
-        List<Object> oracleItems = (sr != null && sr.getBestOracle() != null && sr.getBestOracle().getItemsSelected() != null)
-                ? sr.getBestOracle().getItemsSelected()
-                : Collections.emptyList();
-        String greedyDesc = sr != null && sr.getBestGreedy() != null ? sr.getBestGreedy().getSolutionDescription() : null;
-        String oracleDesc = sr != null && sr.getBestOracle() != null ? sr.getBestOracle().getSolutionDescription() : null;
-        String oracleMethod = sr != null && sr.getBestOracle() != null ? sr.getBestOracle().getOracleMethod() : null;
+        boolean isMinimized = ce != null && ce.getReductionSteps() > 0;
+        List<Object> frGreedyItems = parseItemList(fr != null ? fr.getGreedyItemsJson() : null);
+        List<Object> frOracleItems = parseItemList(fr != null ? fr.getOracleItemsJson() : null);
+
+        List<Object> greedyItems = frGreedyItems != null
+                ? frGreedyItems
+                : (!isMinimized && sr != null && sr.getBestGreedy() != null && sr.getBestGreedy().getItemsSelected() != null
+                        ? sr.getBestGreedy().getItemsSelected()
+                        : Collections.emptyList());
+        List<Object> oracleItems = frOracleItems != null
+                ? frOracleItems
+                : (!isMinimized && sr != null && sr.getBestOracle() != null && sr.getBestOracle().getItemsSelected() != null
+                        ? sr.getBestOracle().getItemsSelected()
+                        : Collections.emptyList());
+        String greedyDesc = (fr != null && fr.getGreedySolution() != null)
+                ? fr.getGreedySolution()
+                : (!isMinimized && sr != null && sr.getBestGreedy() != null ? sr.getBestGreedy().getSolutionDescription() : null);
+        String oracleDesc = (fr != null && fr.getOptimalSolution() != null)
+                ? fr.getOptimalSolution()
+                : (!isMinimized && sr != null && sr.getBestOracle() != null ? sr.getBestOracle().getSolutionDescription() : null);
+        String oracleMethod = (fr != null && fr.getOptimalMethod() != null)
+                ? fr.getOptimalMethod()
+                : (sr != null && sr.getBestOracle() != null ? sr.getBestOracle().getOracleMethod() : null);
 
         int traceCount = parseTraceStepCount(fr);
 
@@ -144,6 +159,15 @@ public class ChatContextBuilder {
             return trace != null && trace.getSteps() != null ? trace.getSteps().size() : 0;
         } catch (Exception ignored) {
             return 0;
+        }
+    }
+
+    private List<Object> parseItemList(String json) {
+        if (json == null || json.isBlank()) return null;
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<Object>>() {});
+        } catch (Exception ignored) {
+            return null;
         }
     }
 }

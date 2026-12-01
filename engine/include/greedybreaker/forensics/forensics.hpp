@@ -16,13 +16,18 @@ struct ForensicReport {
     nlohmann::json instance_data;
 
     std::string greedy_strategy;
+    bool greedy_feasible{true};
     std::string greedy_solution;
     double greedy_objective{0.0};
+    std::vector<int64_t> greedy_items_selected;
 
     std::string optimal_method;
+    std::string oracle_confidence{"EXACT"};
     std::string optimal_solution;
     double optimal_objective{0.0};
+    std::vector<int64_t> oracle_items_selected;
 
+    std::string verification_status{"OPTIMAL"};
     double absolute_gap{0.0};
     double relative_gap{1.0};
     double failure_percent{0.0};

@@ -1,6 +1,7 @@
 package com.greedybreaker.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.greedybreaker.dto.engine.EngineOutputDTO;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -331,6 +333,19 @@ public class ExperimentService {
                 fre.setOptimalAlternativeAction(fr.getOptimalAlternativeAction());
                 fre.setCausalConsequence(fr.getCausalConsequence());
                 fre.setEvidenceConfidence(fr.getEvidenceConfidence());
+                fre.setGreedyStrategy(fr.getGreedyStrategy());
+                fre.setGreedyFeasible(fr.getGreedyFeasible());
+                fre.setGreedySolution(fr.getGreedySolution());
+                fre.setGreedyObjective(fr.getGreedyObjective());
+                fre.setOptimalMethod(fr.getOptimalMethod());
+                fre.setOracleConfidence(fr.getOracleConfidence());
+                fre.setOptimalSolution(fr.getOptimalSolution());
+                fre.setOptimalObjective(fr.getOptimalObjective());
+                fre.setVerificationStatus(fr.getVerificationStatus());
+                fre.setAbsoluteGap(fr.getAbsoluteGap());
+                fre.setRelativeGap(fr.getRelativeGap());
+                fre.setFailurePercent(fr.getFailurePercent());
+                fre.setMinimalityStatus(fr.getMinimalityStatus());
 
                 try {
                     fre.setTraceStepsJson(
@@ -338,6 +353,21 @@ public class ExperimentService {
                 } catch (JsonProcessingException e) {
                     fre.setTraceStepsJson("{}");
                 }
+                try {
+                    if (fr.getInstanceData() != null) {
+                        fre.setInstanceDataJson(objectMapper.writeValueAsString(fr.getInstanceData()));
+                    }
+                } catch (JsonProcessingException ignored) {}
+                try {
+                    if (fr.getGreedyItemsSelected() != null) {
+                        fre.setGreedyItemsJson(objectMapper.writeValueAsString(fr.getGreedyItemsSelected()));
+                    }
+                } catch (JsonProcessingException ignored) {}
+                try {
+                    if (fr.getOracleItemsSelected() != null) {
+                        fre.setOracleItemsJson(objectMapper.writeValueAsString(fr.getOracleItemsSelected()));
+                    }
+                } catch (JsonProcessingException ignored) {}
                 forensicReportRepository.save(fre);
             }
         }
@@ -501,6 +531,7 @@ public class ExperimentService {
         ForensicReportEntity fre = forensicReportRepository.findByExecutionId(lastExec.getId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "No forensic report found for experiment: " + experimentId));
+        Counterexample ce = counterexampleRepository.findByExecutionId(lastExec.getId()).orElse(null);
 
         ForensicReportDTO dto = new ForensicReportDTO();
         dto.setExperimentId(experimentId);
@@ -510,7 +541,49 @@ public class ExperimentService {
         dto.setOptimalAlternativeAction(fre.getOptimalAlternativeAction());
         dto.setCausalConsequence(fre.getCausalConsequence());
         dto.setEvidenceConfidence(fre.getEvidenceConfidence());
-        dto.setMinimalityStatus("Smallest verified counterexample under the configured ordering");
+        dto.setMinimalityStatus(fre.getMinimalityStatus() != null && !fre.getMinimalityStatus().isBlank()
+                ? fre.getMinimalityStatus()
+                : (ce != null && ce.getMinimalityStatus() != null
+                        ? ce.getMinimalityStatus()
+                        : "Smallest verified counterexample under the configured ordering"));
+        dto.setGreedyStrategy(fre.getGreedyStrategy());
+        dto.setGreedyFeasible(fre.getGreedyFeasible());
+        dto.setGreedySolution(fre.getGreedySolution());
+        dto.setGreedyObjective(fre.getGreedyObjective() != null ? fre.getGreedyObjective()
+                : (ce != null ? ce.getGreedyValue() : null));
+        dto.setOptimalMethod(fre.getOptimalMethod());
+        dto.setOracleConfidence(fre.getOracleConfidence());
+        dto.setOptimalSolution(fre.getOptimalSolution());
+        dto.setOptimalObjective(fre.getOptimalObjective() != null ? fre.getOptimalObjective()
+                : (ce != null ? ce.getOptimalValue() : null));
+        dto.setVerificationStatus(fre.getVerificationStatus() != null ? fre.getVerificationStatus()
+                : (ce != null ? ce.getVerificationStatus() : null));
+        dto.setAbsoluteGap(fre.getAbsoluteGap() != null ? fre.getAbsoluteGap()
+                : (ce != null ? ce.getAbsoluteGap() : null));
+        dto.setRelativeGap(fre.getRelativeGap() != null ? fre.getRelativeGap()
+                : (ce != null ? ce.getRelativeGap() : null));
+        dto.setFailurePercent(fre.getFailurePercent() != null ? fre.getFailurePercent()
+                : (ce != null ? ce.getFailurePercent() : null));
+
+        try {
+            if (fre.getInstanceDataJson() != null && !fre.getInstanceDataJson().isBlank()) {
+                dto.setInstanceData(objectMapper.readTree(fre.getInstanceDataJson()));
+            } else if (ce != null && ce.getMinimalInstanceJson() != null) {
+                dto.setInstanceData(objectMapper.readTree(ce.getMinimalInstanceJson()));
+            }
+        } catch (Exception ignored) {}
+
+        try {
+            if (fre.getGreedyItemsJson() != null && !fre.getGreedyItemsJson().isBlank()) {
+                dto.setGreedyItemsSelected(objectMapper.readValue(fre.getGreedyItemsJson(), new TypeReference<List<Object>>() {}));
+            }
+        } catch (Exception ignored) {}
+
+        try {
+            if (fre.getOracleItemsJson() != null && !fre.getOracleItemsJson().isBlank()) {
+                dto.setOracleItemsSelected(objectMapper.readValue(fre.getOracleItemsJson(), new TypeReference<List<Object>>() {}));
+            }
+        } catch (Exception ignored) {}
 
         try {
             dto.setGreedyTrace(objectMapper.readValue(fre.getTraceStepsJson(), EngineOutputDTO.EngineTrace.class));

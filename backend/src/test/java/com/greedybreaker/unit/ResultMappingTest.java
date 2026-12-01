@@ -102,4 +102,48 @@ class ResultMappingTest {
         EngineOutputDTO dto = mapper.readValue(legacySearchJson, EngineOutputDTO.class);
         assertEquals(SearchCoverage.SAMPLED, SearchCoverage.fromString(dto.getSearchResult().getCoverage()));
     }
+
+    @Test
+    @DisplayName("Minimized forensic_report payload fields map cleanly to EngineForensicReport")
+    void testMinimizedForensicReportDeserialization() throws Exception {
+        String json = """
+        {
+          "forensic_report": {
+            "problem_type": "coin_change",
+            "instance_data": { "denominations": [2, 7], "target": 8 },
+            "greedy_strategy": "largest_denomination_first",
+            "greedy_feasible": false,
+            "greedy_solution": "Infeasible: stalled with remaining target 1",
+            "greedy_objective": null,
+            "greedy_items_selected": [],
+            "optimal_method": "Dynamic Programming (Exact)",
+            "oracle_confidence": "EXACT",
+            "optimal_solution": "Used 4 coins: [2, 2, 2, 2]",
+            "optimal_objective": 4.0,
+            "oracle_items_selected": [2, 2, 2, 2],
+            "verification_status": "FEASIBILITY_FAILURE",
+            "absolute_gap": null,
+            "relative_gap": null,
+            "failure_percent": 100.0,
+            "divergence_step_index": 0,
+            "critical_greedy_action": "Selected coin 7",
+            "optimal_alternative_action": "Optimal selection uses coin 2",
+            "causal_consequence": "Dead-end on remainder 1",
+            "evidence_confidence": "HIGH_CONFIDENCE_EVIDENCE",
+            "minimality_status": "1-minimal verified"
+          }
+        }
+        """;
+        EngineOutputDTO dto = mapper.readValue(json, EngineOutputDTO.class);
+        EngineOutputDTO.EngineForensicReport fr = dto.getForensicReport();
+        assertNotNull(fr);
+        assertEquals(Boolean.FALSE, fr.getGreedyFeasible());
+        assertEquals("FEASIBILITY_FAILURE", fr.getVerificationStatus());
+        assertEquals("EXACT", fr.getOracleConfidence());
+        assertEquals(4.0, fr.getOptimalObjective());
+        assertTrue(fr.getGreedyItemsSelected().isEmpty());
+        assertEquals(4, fr.getOracleItemsSelected().size());
+        assertEquals("Selected coin 7", fr.getCriticalGreedyAction());
+        assertEquals(2, fr.getInstanceData().get("denominations").get(0).asInt());
+    }
 }
