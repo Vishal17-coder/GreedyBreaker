@@ -1,6 +1,8 @@
 .git
 .env
-backend/.env
+**/.env*
+!.env.example
+!backend/.env.example
 engine/build/
 engine/build-*/
 engine/build-linux/
@@ -8,7 +10,8 @@ backend/target/
 backend/target-linux/
 frontend/node_modules/
 frontend/dist/
-docs/PHASE0_REPORT.md
+archive/
+docs/
 CODE_REPORT.md
 *.log
 .vscode/

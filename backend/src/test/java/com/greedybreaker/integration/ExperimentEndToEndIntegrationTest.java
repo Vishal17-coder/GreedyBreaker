@@ -502,4 +502,44 @@ class ExperimentEndToEndIntegrationTest {
         assertTrue(sr.getEvaluated() > 0L && sr.getEvaluated() < 448L);
         assertEquals((double) sr.getEvaluated() / 448.0, sr.getCoverageFraction(), 1e-9);
     }
+
+    @Test
+    @Order(12)
+    @DisplayName("E2E: Query enum binding, pagination/sortBy bounds, DTO validation, and static traversal protections")
+    void testApiContractAndSecurityHardening() throws Exception {
+        // 1. snake_case ProblemType query parameter binds to HTTP 200 (not HTTP 500)
+        ResponseEntity<String> listValid = restTemplate.getForEntity(
+                "/api/v1/experiments?problemType=coin_change&size=10", String.class);
+        assertEquals(HttpStatus.OK, listValid.getStatusCode());
+
+        // 2. Invalid ProblemType, oversized page size, and unknown sortBy return HTTP 400 (never 500)
+        assertEquals(HttpStatus.BAD_REQUEST, restTemplate.getForEntity(
+                "/api/v1/experiments?problemType=not_a_problem", ErrorResponseDTO.class).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, restTemplate.getForEntity(
+                "/api/v1/experiments?size=1000", ErrorResponseDTO.class).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, restTemplate.getForEntity(
+                "/api/v1/experiments?sortBy=nonExistentField", ErrorResponseDTO.class).getStatusCode());
+
+        // 3. Oversized name (> 255) and negative random_seed rejected with HTTP 400 (not 500 DB error)
+        CreateExperimentRequest oversizedName = new CreateExperimentRequest();
+        oversizedName.setName("A".repeat(260));
+        oversizedName.setProblemType(ProblemType.COIN_CHANGE);
+        oversizedName.setSearchSpace(objectMapper.readTree("{\"denomination_count\":{\"min\":3,\"max\":3}}"));
+        assertEquals(HttpStatus.BAD_REQUEST, restTemplate.postForEntity(
+                "/api/v1/experiments", oversizedName, ErrorResponseDTO.class).getStatusCode());
+
+        CreateExperimentRequest negSeed = new CreateExperimentRequest();
+        negSeed.setName("Neg Seed");
+        negSeed.setProblemType(ProblemType.COIN_CHANGE);
+        negSeed.setRandomSeed(-1L);
+        negSeed.setSearchSpace(objectMapper.readTree("{\"denomination_count\":{\"min\":3,\"max\":3}}"));
+        assertEquals(HttpStatus.BAD_REQUEST, restTemplate.postForEntity(
+                "/api/v1/experiments", negSeed, ErrorResponseDTO.class).getStatusCode());
+
+        // 4. Static path traversal cannot read classpath:/application.properties
+        ResponseEntity<String> traversalRes = restTemplate.getForEntity(
+                "/../application.properties", String.class);
+        String travBody = traversalRes.getBody() != null ? traversalRes.getBody() : "";
+        assertFalse(travBody.contains("spring.datasource.url"));
+    }
 }

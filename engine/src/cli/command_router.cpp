@@ -8,6 +8,7 @@
 #include "greedybreaker/search/search_engine.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -30,20 +31,132 @@ CommandResponse make_config_error(const std::string& command, const std::string&
     return {1, err};
 }
 
+CommandResponse make_timeout_error(const std::string& command, const std::string& message) {
+    nlohmann::json err{
+        {"schema_version", "2.0"},
+        {"status", "ERROR"},
+        {"error_code", "TIMED_OUT"},
+        {"status_code", static_cast<int>(core::ErrorCode::TIMED_OUT)},
+        {"timed_out", true},
+        {"error", message}
+    };
+    if (!command.empty()) {
+        err["command"] = command;
+    }
+    return {1, err};
+}
+
 std::optional<CommandResponse> parse_int64_array(
     const nlohmann::json& req_json,
     const std::string& field,
     const std::string& command,
-    std::vector<int64_t>& out)
+    std::vector<int64_t>& out,
+    size_t max_len = 256)
 {
     if (!req_json.contains(field) || !req_json[field].is_array()) {
         return make_config_error(command, "Field '" + field + "' integer array is required");
+    }
+    if (req_json[field].size() > max_len) {
+        return make_config_error(command, "Field '" + field + "' exceeds max length " + std::to_string(max_len));
     }
     for (const auto& item : req_json[field]) {
         if (!item.is_number_integer()) {
             return make_config_error(command, "All '" + field + "' values must be integers");
         }
         out.push_back(item.get<int64_t>());
+    }
+    return std::nullopt;
+}
+
+std::optional<CommandResponse> parse_int_field(
+    const nlohmann::json& obj,
+    const char* field,
+    const std::string& command,
+    int default_val,
+    int min_allowed,
+    int max_allowed,
+    int& out)
+{
+    if (!obj.contains(field) || obj[field].is_null()) {
+        out = default_val;
+        return std::nullopt;
+    }
+    if (!obj[field].is_number_integer()) {
+        return make_config_error(command, std::string("Field '") + field + "' must be an integer");
+    }
+    int64_t val = obj[field].get<int64_t>();
+    if (val < min_allowed || val > max_allowed) {
+        return make_config_error(
+            command,
+            std::string("Field '") + field + "' must be in [" + std::to_string(min_allowed) + ", " + std::to_string(max_allowed) + "]"
+        );
+    }
+    out = static_cast<int>(val);
+    return std::nullopt;
+}
+
+std::optional<CommandResponse> parse_uint64_field(
+    const nlohmann::json& obj,
+    const char* field,
+    const std::string& command,
+    uint64_t default_val,
+    uint64_t& out)
+{
+    if (!obj.contains(field) || obj[field].is_null()) {
+        out = default_val;
+        return std::nullopt;
+    }
+    if (!obj[field].is_number_integer()) {
+        return make_config_error(command, std::string("Field '") + field + "' must be a non-negative integer");
+    }
+    if (obj[field].is_number_unsigned()) {
+        out = obj[field].get<uint64_t>();
+        return std::nullopt;
+    }
+    int64_t signed_val = obj[field].get<int64_t>();
+    if (signed_val < 0) {
+        return make_config_error(command, std::string("Field '") + field + "' must be non-negative");
+    }
+    out = static_cast<uint64_t>(signed_val);
+    return std::nullopt;
+}
+
+std::optional<CommandResponse> parse_int64_field(
+    const nlohmann::json& obj,
+    const char* field,
+    const std::string& command,
+    int64_t default_val,
+    int64_t& out)
+{
+    if (!obj.contains(field) || obj[field].is_null()) {
+        out = default_val;
+        return std::nullopt;
+    }
+    if (!obj[field].is_number_integer()) {
+        return make_config_error(command, std::string("Field '") + field + "' must be an integer");
+    }
+    out = obj[field].get<int64_t>();
+    return std::nullopt;
+}
+
+std::optional<CommandResponse> parse_string_field(
+    const nlohmann::json& obj,
+    const char* field,
+    const std::string& command,
+    const std::string& default_val,
+    size_t max_len,
+    std::string& out)
+{
+    if (!obj.contains(field) || obj[field].is_null()) {
+        out = default_val;
+        return std::nullopt;
+    }
+    if (!obj[field].is_string()) {
+        return make_config_error(command, std::string("Field '") + field + "' must be a string");
+    }
+    out = obj[field].get<std::string>();
+    if (out.size() > max_len) {
+        return make_config_error(command, std::string("Field '") + field + "' exceeds maximum length");
     }
     return std::nullopt;
 }
@@ -65,9 +178,10 @@ CommandResponse dispatch_command(const nlohmann::json& req_json) {
     }
 
     if (req_json.contains("schema_version") && !req_json["schema_version"].is_null()) {
-        std::string sv = req_json["schema_version"].is_string()
-            ? req_json["schema_version"].get<std::string>()
-            : "";
+        if (!req_json["schema_version"].is_string()) {
+            return make_config_error("", "Field 'schema_version' must be a string");
+        }
+        std::string sv = req_json["schema_version"].get<std::string>();
         if (!sv.empty() && sv != "2.0" && sv != "1.0") {
             return {
                 1,
@@ -99,7 +213,12 @@ CommandResponse dispatch_command(const nlohmann::json& req_json) {
         command = req_json["command"].get<std::string>();
     }
 
+    try {
     if (command == "search") {
+        uint64_t dummy = 0;
+        if (auto err = parse_uint64_field(req_json, "random_seed", "search", 42ULL, dummy)) return *err;
+        if (auto err = parse_uint64_field(req_json, "max_candidates", "search", 10'000ULL, dummy)) return *err;
+        if (auto err = parse_uint64_field(req_json, "max_time_ms", "search", 5'000ULL, dummy)) return *err;
         search::SearchConfig config = req_json.get<search::SearchConfig>();
         search::SearchResult search_res = search::SearchEngine::run(config);
 
@@ -134,7 +253,7 @@ CommandResponse dispatch_command(const nlohmann::json& req_json) {
 
     if (command == "certify_coin") {
         certifiers::CoinCertifyRequest creq;
-        if (auto err = parse_int64_array(req_json, "denominations", "certify_coin", creq.denominations)) {
+        if (auto err = parse_int64_array(req_json, "denominations", "certify_coin", creq.denominations, 64)) {
             return *err;
         }
         auto res = certifiers::certify_coin_system(creq);
@@ -146,65 +265,66 @@ CommandResponse dispatch_command(const nlohmann::json& req_json) {
 
     if (command == "certify_matroid") {
         certifiers::MatroidCertifyRequest mreq;
-        mreq.preset = req_json.value("preset", std::string{});
-        mreq.ground_set_size = req_json.value("ground_set_size", 0);
-        mreq.seed = req_json.value("seed", uint64_t{42});
-        mreq.weight_trials = req_json.value("weight_trials", 25);
-        if (req_json.contains("labels") && req_json["labels"].is_array()) {
+        if (auto err = parse_string_field(req_json, "preset", "certify_matroid", "", 64, mreq.preset)) return *err;
+        if (auto err = parse_int_field(req_json, "ground_set_size", "certify_matroid", 0, 0, 100, mreq.ground_set_size)) return *err;
+        if (auto err = parse_uint64_field(req_json, "seed", "certify_matroid", 42ULL, mreq.seed)) return *err;
+        if (auto err = parse_int_field(req_json, "weight_trials", "certify_matroid", 25, 1, 1000, mreq.weight_trials)) return *err;
+        if (req_json.contains("labels") && !req_json["labels"].is_null()) {
+            if (!req_json["labels"].is_array() || req_json["labels"].size() > 16) {
+                return make_config_error("certify_matroid", "Field 'labels' must be an array of at most 16 items");
+            }
             for (const auto& lbl : req_json["labels"]) {
-                mreq.labels.push_back(lbl.is_string() ? lbl.get<std::string>() : lbl.dump());
+                std::string label_str = lbl.is_string() ? lbl.get<std::string>() : lbl.dump();
+                if (label_str.size() > 128) {
+                    return make_config_error("certify_matroid", "Label entries cannot exceed 128 characters");
+                }
+                mreq.labels.push_back(std::move(label_str));
             }
         }
-        if (req_json.contains("independent_sets") && req_json["independent_sets"].is_array()) {
+        if (req_json.contains("independent_sets") && !req_json["independent_sets"].is_null()) {
+            if (!req_json["independent_sets"].is_array() || req_json["independent_sets"].size() > 4096) {
+                return make_config_error("certify_matroid", "Field 'independent_sets' must be an array of at most 4096 subsets");
+            }
             for (const auto& subset : req_json["independent_sets"]) {
-                if (!subset.is_array()) continue;
+                if (!subset.is_array()) {
+                    return make_config_error("certify_matroid", "Each entry in 'independent_sets' must be an integer array");
+                }
+                if (subset.size() > 16) {
+                    return make_config_error("certify_matroid", "Subset size in 'independent_sets' exceeds limit");
+                }
                 std::vector<int> s;
+                s.reserve(subset.size());
                 for (const auto& el : subset) {
                     if (!el.is_number_integer()) {
-                        return {
-                            1,
-                            {
-                                {"schema_version", "2.0"},
-                                {"command", "certify_matroid"},
-                                {"status", "ERROR"},
-                                {"error_code", "INVALID_CONFIGURATION"},
-                                {"status_code", static_cast<int>(core::ErrorCode::INVALID_CONFIGURATION)},
-                                {"error", "All independent_sets elements must be integer indices"}
-                            }
-                        };
+                        return make_config_error("certify_matroid", "All independent_sets elements must be integer indices");
                     }
-                    s.push_back(el.get<int>());
+                    int64_t idx = el.get<int64_t>();
+                    if (idx < -1 || idx > 100) {
+                        return make_config_error("certify_matroid", "Subset element index out of valid range");
+                    }
+                    s.push_back(static_cast<int>(idx));
                 }
                 mreq.independent_sets.push_back(std::move(s));
             }
         }
         auto res = certifiers::certify_matroid_system(mreq);
         if (!res.valid) {
-            return {
-                1,
-                {
-                    {"schema_version", "2.0"},
-                    {"command", "certify_matroid"},
-                    {"status", "ERROR"},
-                    {"error_code", "INVALID_CONFIGURATION"},
-                    {"status_code", static_cast<int>(core::ErrorCode::INVALID_CONFIGURATION)},
-                    {"error", res.error_message}
-                }
-            };
+            return make_config_error("certify_matroid", res.error_message);
         }
         return {0, certifiers::to_json_result(res)};
     }
 
     if (command == "coin_audit") {
         std::vector<int64_t> denoms;
-        if (auto err = parse_int64_array(req_json, "denominations", "coin_audit", denoms)) {
+        if (auto err = parse_int64_array(req_json, "denominations", "coin_audit", denoms, 64)) {
             return *err;
         }
         auto cert = certifiers::certify_coin_system({denoms});
         if (!cert.valid) {
             return make_config_error("coin_audit", cert.error_message);
         }
-        int64_t max_stats_n = req_json.value("max_stats_n", int64_t{2000});
+        int64_t max_stats_n = 2000;
+        if (auto err = parse_int64_field(req_json, "max_stats_n", "coin_audit", 2000, max_stats_n)) return *err;
         max_stats_n = std::clamp<int64_t>(max_stats_n, 1, 2000);
         auto stats = certifiers::measure_coin_extra_cost(cert.denominations, max_stats_n);
         nlohmann::json out = certifiers::to_json_result(cert);
@@ -218,7 +338,7 @@ CommandResponse dispatch_command(const nlohmann::json& req_json) {
 
     if (command == "repair_coin") {
         std::vector<int64_t> denoms;
-        if (auto err = parse_int64_array(req_json, "denominations", "repair_coin", denoms)) {
+        if (auto err = parse_int64_array(req_json, "denominations", "repair_coin", denoms, 64)) {
             return *err;
         }
         auto rep = certifiers::repair_coin_system(denoms);
@@ -230,17 +350,17 @@ CommandResponse dispatch_command(const nlohmann::json& req_json) {
 
     if (command == "atm_audit") {
         certifiers::AtmAuditRequest areq;
-        if (auto err = parse_int64_array(req_json, "denominations", "atm_audit", areq.denominations)) {
+        if (auto err = parse_int64_array(req_json, "denominations", "atm_audit", areq.denominations, 32)) {
             return *err;
         }
-        if (auto err = parse_int64_array(req_json, "counts", "atm_audit", areq.counts)) {
+        if (auto err = parse_int64_array(req_json, "counts", "atm_audit", areq.counts, 32)) {
             return *err;
         }
-        areq.min_amount = req_json.value("min_amount", int64_t{100});
-        areq.max_amount = req_json.value("max_amount", int64_t{1500});
-        areq.step = req_json.value("step", int64_t{100});
-        areq.seed = req_json.value("seed", uint64_t{42});
-        areq.mc_trials = req_json.value("mc_trials", 50);
+        if (auto err = parse_int64_field(req_json, "min_amount", "atm_audit", 100, areq.min_amount)) return *err;
+        if (auto err = parse_int64_field(req_json, "max_amount", "atm_audit", 1500, areq.max_amount)) return *err;
+        if (auto err = parse_int64_field(req_json, "step", "atm_audit", 100, areq.step)) return *err;
+        if (auto err = parse_uint64_field(req_json, "seed", "atm_audit", 42ULL, areq.seed)) return *err;
+        if (auto err = parse_int_field(req_json, "mc_trials", "atm_audit", 50, 0, 200, areq.mc_trials)) return *err;
 
         auto res = certifiers::audit_bounded_atm(areq);
         if (!res.valid) {
@@ -251,13 +371,13 @@ CommandResponse dispatch_command(const nlohmann::json& req_json) {
 
     if (command == "ratio_hunt") {
         labs::RatioHuntRequest rreq;
-        rreq.problem_type = req_json.value("problem_type", std::string{"knapsack_01"});
-        rreq.strategy_id = req_json.value("strategy_id", std::string{"default"});
-        rreq.n = req_json.value("n", 5);
-        rreq.scale_bound = req_json.value("scale_bound", int64_t{100});
-        rreq.restarts = req_json.value("restarts", 8);
-        rreq.steps_per_restart = req_json.value("steps_per_restart", 80);
-        rreq.seed = req_json.value("seed", uint64_t{42});
+        if (auto err = parse_string_field(req_json, "problem_type", "ratio_hunt", "knapsack_01", 64, rreq.problem_type)) return *err;
+        if (auto err = parse_string_field(req_json, "strategy_id", "ratio_hunt", "default", 64, rreq.strategy_id)) return *err;
+        if (auto err = parse_int_field(req_json, "n", "ratio_hunt", 5, 1, 100, rreq.n)) return *err;
+        if (auto err = parse_int64_field(req_json, "scale_bound", "ratio_hunt", 100, rreq.scale_bound)) return *err;
+        if (auto err = parse_int_field(req_json, "restarts", "ratio_hunt", 8, 1, 100, rreq.restarts)) return *err;
+        if (auto err = parse_int_field(req_json, "steps_per_restart", "ratio_hunt", 80, 1, 1000, rreq.steps_per_restart)) return *err;
+        if (auto err = parse_uint64_field(req_json, "seed", "ratio_hunt", 42ULL, rreq.seed)) return *err;
 
         auto res = labs::run_ratio_hunt(rreq);
         if (!res.valid) {
@@ -268,24 +388,35 @@ CommandResponse dispatch_command(const nlohmann::json& req_json) {
 
     if (command == "complexity_lab") {
         labs::ComplexityLabRequest creq;
-        creq.problem_type = req_json.value("problem_type", std::string{"knapsack_01"});
-        creq.strategy_id = req_json.value("strategy_id", std::string{"default"});
-        creq.repeats = req_json.value("repeats", 7);
-        creq.seed = req_json.value("seed", uint64_t{42});
+        if (auto err = parse_string_field(req_json, "problem_type", "complexity_lab", "knapsack_01", 64, creq.problem_type)) return *err;
+        if (auto err = parse_string_field(req_json, "strategy_id", "complexity_lab", "default", 64, creq.strategy_id)) return *err;
+        if (auto err = parse_int_field(req_json, "warmup_iterations", "complexity_lab", 3, 0, 20, creq.warmup_iterations)) return *err;
+        if (auto err = parse_int_field(req_json, "repeats", "complexity_lab", 7, 3, 30, creq.repeats)) return *err;
+        if (auto err = parse_uint64_field(req_json, "seed", "complexity_lab", 42ULL, creq.seed)) return *err;
+        if (auto err = parse_int64_field(req_json, "timeout_ms", "complexity_lab", 15000, creq.timeout_ms)) return *err;
         if (req_json.contains("sizes") && !req_json["sizes"].is_null()) {
             std::vector<int64_t> sz64;
-            if (auto err = parse_int64_array(req_json, "sizes", "complexity_lab", sz64)) {
+            if (auto err = parse_int64_array(req_json, "sizes", "complexity_lab", sz64, 16)) {
                 return *err;
             }
             for (int64_t v : sz64) {
+                if (v < 0 || v > 100000) {
+                    return make_config_error("complexity_lab", "All 'sizes' entries must fit in [0, 100000]");
+                }
                 creq.sizes.push_back(static_cast<int>(v));
             }
         }
         auto res = labs::run_complexity_lab(creq);
         if (!res.valid) {
+            if (res.timed_out) {
+                return make_timeout_error("complexity_lab", res.error_message);
+            }
             return make_config_error("complexity_lab", res.error_message);
         }
         return {0, labs::to_json_result(res)};
+    }
+    } catch (const nlohmann::json::exception& e) {
+        return make_config_error(command, std::string("Invalid field type or schema: ") + e.what());
     }
 
     return {

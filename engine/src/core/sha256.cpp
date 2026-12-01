@@ -3,8 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdio>
 #include <cstdint>
+#include <iomanip>
+#include <locale>
 #include <sstream>
 #include <vector>
 
@@ -27,8 +28,33 @@ constexpr std::array<uint32_t, 64> kSha256Constants = {
     return (x >> n) | (x << (32U - n));
 }
 
+// Match Jackson ObjectMapper::writeValueAsString control-char escaping (uppercase \u00XX)
+void write_canonical_string(const std::string& s, std::ostringstream& out) {
+    static constexpr char kUpperHex[] = "0123456789ABCDEF";
+    out << '"';
+    for (unsigned char ch : s) {
+        switch (ch) {
+            case '"':  out << "\\\""; break;
+            case '\\': out << "\\\\"; break;
+            case '\b': out << "\\b"; break;
+            case '\f': out << "\\f"; break;
+            case '\n': out << "\\n"; break;
+            case '\r': out << "\\r"; break;
+            case '\t': out << "\\t"; break;
+            default:
+                if (ch < 0x20U) {
+                    out << "\\u00" << kUpperHex[(ch >> 4U) & 0x0FU] << kUpperHex[ch & 0x0FU];
+                } else {
+                    out << static_cast<char>(ch);
+                }
+                break;
+        }
+    }
+    out << '"';
+}
+
 void write_canonical_json(const nlohmann::json& j, std::ostringstream& out) {
-    if (j.is_null()) {
+    if (j.is_null() || j.is_discarded() || j.is_binary()) {
         out << "null";
     } else if (j.is_boolean()) {
         out << (j.get<bool>() ? "true" : "false");
@@ -39,7 +65,7 @@ void write_canonical_json(const nlohmann::json& j, std::ostringstream& out) {
     } else if (j.is_number_float()) {
         out << format_canonical_double(j.get<double>());
     } else if (j.is_string()) {
-        out << j.dump();
+        write_canonical_string(j.get<std::string>(), out);
     } else if (j.is_array()) {
         out << '[';
         for (size_t i = 0; i < j.size(); ++i) {
@@ -57,7 +83,8 @@ void write_canonical_json(const nlohmann::json& j, std::ostringstream& out) {
         out << '{';
         for (size_t i = 0; i < keys.size(); ++i) {
             if (i > 0) out << ',';
-            out << nlohmann::json(keys[i]).dump() << ':';
+            write_canonical_string(keys[i], out);
+            out << ':';
             write_canonical_json(j.at(keys[i]), out);
         }
         out << '}';
@@ -144,10 +171,11 @@ std::string format_canonical_double(double value) {
         return std::to_string(static_cast<int64_t>(value));
     }
     double abs_v = std::abs(value);
-    char buf[64]{};
+    std::ostringstream oss;
+    oss.imbue(std::locale::classic());
     if (abs_v >= 1e-5 && abs_v < 1e9) {
-        std::snprintf(buf, sizeof(buf), "%.9f", value);
-        std::string s(buf);
+        oss << std::fixed << std::setprecision(9) << value;
+        std::string s = oss.str();
         if (s.find('.') != std::string::npos) {
             while (!s.empty() && s.back() == '0') s.pop_back();
             if (!s.empty() && s.back() == '.') s.pop_back();
@@ -155,8 +183,8 @@ std::string format_canonical_double(double value) {
         if (s == "-0") return "0";
         return s;
     }
-    std::snprintf(buf, sizeof(buf), "%.9e", value);
-    std::string s(buf);
+    oss << std::scientific << std::setprecision(9) << value;
+    std::string s = oss.str();
     auto e_pos = s.find('e');
     if (e_pos != std::string::npos) {
         std::string mant = s.substr(0, e_pos);

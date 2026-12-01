@@ -1,9 +1,20 @@
 #include "greedybreaker/minimization/minimizer.hpp"
 #include "greedybreaker/serialization/json_adapters.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace greedybreaker::minimization {
+
+namespace {
+
+constexpr auto kMinimizationBudget = std::chrono::milliseconds(2500);
+
+[[nodiscard]] bool budget_expired(std::chrono::steady_clock::time_point start) noexcept {
+    return (std::chrono::steady_clock::now() - start) >= kMinimizationBudget;
+}
+
+} // namespace
 
 void to_json(nlohmann::json& j, const MinimizationResult& r) {
     j = nlohmann::json{
@@ -52,13 +63,15 @@ MinimizationResult CounterexampleMinimizer::minimize_coin_change(
         return res;
     }
 
+    const auto min_start = std::chrono::steady_clock::now();
     bool improved = true;
-    while (improved) {
+    while (improved && !budget_expired(min_start)) {
         improved = false;
 
         // Pass 1: Try dropping denominations (except base coin 1)
         if (curr.denominations.size() > 2) {
             for (size_t i = 1; i < curr.denominations.size(); ++i) {
+                if (budget_expired(min_start)) break;
                 auto cand = curr;
                 cand.denominations.erase(cand.denominations.begin() + static_cast<ptrdiff_t>(i));
                 if (problems::CoinChangeProblem::is_valid_instance(cand)) {
@@ -74,10 +87,11 @@ MinimizationResult CounterexampleMinimizer::minimize_coin_change(
                 }
             }
         }
-        if (improved) continue;
+        if (improved || budget_expired(min_start)) continue;
 
         // Pass 2: Try reducing target
         for (int64_t t = curr.target - 1; t >= 1; --t) {
+            if (budget_expired(min_start)) break;
             auto cand = curr;
             cand.target = t;
             auto g = problems::CoinChangeProblem::solve_greedy(cand, strategy);
@@ -90,10 +104,11 @@ MinimizationResult CounterexampleMinimizer::minimize_coin_change(
                 break;
             }
         }
-        if (improved) continue;
+        if (improved || budget_expired(min_start)) continue;
 
         // Pass 3: Try reducing denomination values
         for (size_t i = 1; i < curr.denominations.size(); ++i) {
+            if (budget_expired(min_start)) break;
             int64_t min_allowed = curr.denominations[i - 1] + 1;
             if (curr.denominations[i] > min_allowed) {
                 auto cand = curr;
@@ -142,13 +157,15 @@ MinimizationResult CounterexampleMinimizer::minimize_knapsack_01(
         return res;
     }
 
+    const auto min_start = std::chrono::steady_clock::now();
     bool improved = true;
-    while (improved) {
+    while (improved && !budget_expired(min_start)) {
         improved = false;
 
         // Pass 1: Try dropping items
         if (curr.items.size() > 2) {
             for (size_t i = 0; i < curr.items.size(); ++i) {
+                if (budget_expired(min_start)) break;
                 auto cand = curr;
                 cand.items.erase(cand.items.begin() + static_cast<ptrdiff_t>(i));
                 if (problems::Knapsack01Problem::is_valid_instance(cand)) {
@@ -164,21 +181,24 @@ MinimizationResult CounterexampleMinimizer::minimize_knapsack_01(
                 }
             }
         }
-        if (improved) continue;
+        if (improved || budget_expired(min_start)) continue;
 
         // Pass 2: Try reducing capacity
-        int64_t cap_int = static_cast<int64_t>(std::round(curr.capacity));
-        for (int64_t c = cap_int - 1; c >= 2; --c) {
-            auto cand = curr;
-            cand.capacity = static_cast<double>(c);
-            auto g = problems::Knapsack01Problem::solve_greedy(cand, strategy);
-            auto o = problems::Knapsack01Problem::solve_exact_dp(cand);
-            auto v = core::verify(problems::Knapsack01Problem::objective(), g, o);
-            if (v.is_counterexample) {
-                curr = cand;
-                ++res.reduction_steps;
-                improved = true;
-                break;
+        if (std::isfinite(curr.capacity) && curr.capacity >= 2.0 && curr.capacity <= 1e12) {
+            int64_t cap_int = static_cast<int64_t>(std::round(curr.capacity));
+            for (int64_t c = cap_int - 1; c >= 2; --c) {
+                if (budget_expired(min_start)) break;
+                auto cand = curr;
+                cand.capacity = static_cast<double>(c);
+                auto g = problems::Knapsack01Problem::solve_greedy(cand, strategy);
+                auto o = problems::Knapsack01Problem::solve_exact_dp(cand);
+                auto v = core::verify(problems::Knapsack01Problem::objective(), g, o);
+                if (v.is_counterexample) {
+                    curr = cand;
+                    ++res.reduction_steps;
+                    improved = true;
+                    break;
+                }
             }
         }
     }
@@ -321,13 +341,15 @@ MinimizationResult CounterexampleMinimizer::minimize_fractional_knapsack(
         return res;
     }
 
+    const auto min_start = std::chrono::steady_clock::now();
     bool improved = true;
-    while (improved) {
+    while (improved && !budget_expired(min_start)) {
         improved = false;
 
         // Pass 1: Try dropping items
         if (curr.items.size() > 2) {
             for (size_t i = 0; i < curr.items.size(); ++i) {
+                if (budget_expired(min_start)) break;
                 auto cand = curr;
                 cand.items.erase(cand.items.begin() + static_cast<ptrdiff_t>(i));
                 if (problems::FractionalKnapsackProblem::is_valid_instance(cand)) {
@@ -343,22 +365,25 @@ MinimizationResult CounterexampleMinimizer::minimize_fractional_knapsack(
                 }
             }
         }
-        if (improved) continue;
+        if (improved || budget_expired(min_start)) continue;
 
         // Pass 2: Try reducing capacity down to >= 2
-        int64_t cap_int = static_cast<int64_t>(std::floor(curr.capacity));
-        if (static_cast<double>(cap_int) == curr.capacity && cap_int > 2) {
-            for (int64_t c = cap_int - 1; c >= 2; --c) {
-                auto cand = curr;
-                cand.capacity = static_cast<double>(c);
-                auto g = problems::FractionalKnapsackProblem::solve_greedy(cand, strategy);
-                auto o = problems::FractionalKnapsackProblem::solve_exact_lp(cand);
-                auto v = core::verify(problems::FractionalKnapsackProblem::objective(), g, o);
-                if (v.is_counterexample) {
-                    curr = cand;
-                    ++res.reduction_steps;
-                    improved = true;
-                    break;
+        if (std::isfinite(curr.capacity) && curr.capacity >= 2.0 && curr.capacity <= 1e12) {
+            int64_t cap_int = static_cast<int64_t>(std::floor(curr.capacity));
+            if (static_cast<double>(cap_int) == curr.capacity && cap_int > 2) {
+                for (int64_t c = cap_int - 1; c >= 2; --c) {
+                    if (budget_expired(min_start)) break;
+                    auto cand = curr;
+                    cand.capacity = static_cast<double>(c);
+                    auto g = problems::FractionalKnapsackProblem::solve_greedy(cand, strategy);
+                    auto o = problems::FractionalKnapsackProblem::solve_exact_lp(cand);
+                    auto v = core::verify(problems::FractionalKnapsackProblem::objective(), g, o);
+                    if (v.is_counterexample) {
+                        curr = cand;
+                        ++res.reduction_steps;
+                        improved = true;
+                        break;
+                    }
                 }
             }
         }

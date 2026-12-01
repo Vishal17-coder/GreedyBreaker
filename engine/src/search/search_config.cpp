@@ -150,8 +150,8 @@ void from_json(const nlohmann::json& j, SearchResult& r) {
         : j.value("evaluated", uint64_t{0});
     r.counterexamples_found = j.value("counterexamples_found", uint64_t{0});
     r.failure_rate = j.value("failure_rate", 0.0);
-    r.average_gap = j.value("average_gap", 0.0);
-    r.worst_gap = j.value("worst_gap", 0.0);
+    r.average_gap = core::read_double_or_default(j, "average_gap", 0.0);
+    r.worst_gap = core::read_double_or_default(j, "worst_gap", 0.0);
     r.elapsed_time_ms = j.value("elapsed_time_ms", 0.0);
     r.coverage_ratio = j.contains("coverage_ratio")
         ? j.value("coverage_ratio", 0.0)

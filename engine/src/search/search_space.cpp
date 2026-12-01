@@ -11,10 +11,7 @@ static uint64_t nCr(uint64_t n, uint64_t r) {
     if (r > n / 2) r = n - r;
     uint64_t res = 1;
     for (uint64_t i = 1; i <= r; ++i) {
-        if (res > kCap / (n - i + 1) * i) {
-            return kCap;
-        }
-        // Safe step multiply-divide via long double check to prevent uint64_t overflow
+        // Safe long double step check (avoids integer division truncation bug from (kCap / (n-i+1)) * i)
         long double next = (static_cast<long double>(res) * static_cast<long double>(n - i + 1)) / static_cast<long double>(i);
         if (next >= static_cast<long double>(kCap)) return kCap;
         res = static_cast<uint64_t>(next + 0.5L);
@@ -167,13 +164,18 @@ uint64_t SetCoverSearchSpace::estimate_cardinality() const noexcept {
         if (u <= 0) continue;
         uint64_t per_subset = 0;
         for (int64_t k = subset_size_range.min; k <= subset_size_range.max; ++k) {
-            if (k >= 0 && k <= u) {
+            if (k >= 1 && k <= u) {
                 per_subset = safe_add_cap(per_subset, nCr(static_cast<uint64_t>(u), static_cast<uint64_t>(k)));
             }
         }
-        if (per_subset == 0) per_subset = 1;
+        if (per_subset == 0) continue;
         for (int64_t m = subset_count.min; m <= subset_count.max; ++m) {
-            total = safe_add_cap(total, safe_pow_cap(per_subset, m));
+            if (m <= 0) continue;
+            // Matches stream_set_cover_tuples unordered multiset-with-replacement C(|pool| + m - 1, m)
+            uint64_t ways = (per_subset >= kCardinalityCap)
+                ? kCardinalityCap
+                : nCr(per_subset + static_cast<uint64_t>(m) - 1ULL, static_cast<uint64_t>(m));
+            total = safe_add_cap(total, ways);
         }
     }
     return total;
@@ -194,13 +196,17 @@ void from_json(const nlohmann::json& j, SetCoverSearchSpace& s) {
 }
 
 uint64_t BinPackingSearchSpace::estimate_cardinality() const noexcept {
-    uint64_t span_s = static_cast<uint64_t>(std::max(int64_t{0}, size_range.span()));
-    uint64_t span_c = static_cast<uint64_t>(std::max(int64_t{0}, capacity_range.span()));
     uint64_t total = 0;
-    for (int64_t n = item_count.min; n <= item_count.max; ++n) {
-        total = safe_add_cap(total, safe_pow_cap(span_s, n));
+    for (int64_t cap = capacity_range.min; cap <= capacity_range.max; ++cap) {
+        int64_t eff_max = std::min(size_range.max, cap);
+        if (eff_max < size_range.min) continue;
+        uint64_t span_s = static_cast<uint64_t>(eff_max - size_range.min) + 1ULL;
+        for (int64_t n = item_count.min; n <= item_count.max; ++n) {
+            total = safe_add_cap(total, safe_pow_cap(span_s, n));
+        }
+        if (total >= kCardinalityCap) return kCardinalityCap;
     }
-    return safe_mul_cap(total, span_c);
+    return total;
 }
 
 void to_json(nlohmann::json& j, const BinPackingSearchSpace& s) {

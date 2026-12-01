@@ -83,6 +83,10 @@ public class ExperimentController {
         return ResponseEntity.status(HttpStatus.CREATED).body(result);
     }
 
+    private static final java.util.Set<String> ALLOWED_SORT_FIELDS = java.util.Set.of(
+            "createdAt", "updatedAt", "name", "problemType", "status"
+    );
+
     @GetMapping
     public ResponseEntity<Page<ExperimentSummaryDTO>> listExperiments(
             @RequestParam(required = false) ProblemType problemType,
@@ -92,6 +96,15 @@ public class ExperimentController {
             @RequestParam(defaultValue = "createdAt") String sortBy,
             @RequestParam(defaultValue = "desc") String direction) {
 
+        if (page < 0) {
+            throw new IllegalArgumentException("page must be >= 0");
+        }
+        if (size < 1 || size > 200) {
+            throw new IllegalArgumentException("size must be in [1, 200]");
+        }
+        if (!ALLOWED_SORT_FIELDS.contains(sortBy)) {
+            throw new IllegalArgumentException("Unsupported sortBy field: " + sortBy);
+        }
         Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
         PageRequest pageRequest = PageRequest.of(page, size, sort);
         return ResponseEntity.ok(experimentService.listExperiments(problemType, status, pageRequest));

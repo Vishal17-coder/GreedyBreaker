@@ -337,6 +337,7 @@ export interface ApiError {
   title?: string;
   status: number;
   detail: string;
+  errors?: string[];
   timestamp?: string;
 }
 
@@ -529,6 +530,10 @@ export interface CurrencyAuditEntry {
   category: string;
   minor_unit: string;
   source: string;
+  source_name?: string;
+  reference_url?: string;
+  verification_date?: string;
+  exclusions?: string;
   needs_verification: boolean;
   denominations: number[];
   verdict: 'CANONICAL' | 'NON_CANONICAL';
@@ -662,20 +667,61 @@ export interface ComplexityLabRequest {
   problemType: string;
   strategyId?: string;
   sizes?: number[];
+  warmupIterations?: number;
   repeats?: number;
   seed?: number;
+  timeoutMs?: number;
 }
 
 export interface ComplexityPoint {
   n: number;
   auxiliary_param: number;
+  point_seed?: number;
+  warmup_iterations?: number;
+  repeats?: number;
   batch_iterations: number;
+  oracle_batch_iterations?: number;
   greedy_median_ns: number;
   greedy_iqr_ns: number;
+  greedy_q1_ns?: number;
+  greedy_q3_ns?: number;
+  greedy_min_ns?: number;
+  greedy_max_ns?: number;
   oracle_median_ns: number;
   oracle_iqr_ns: number;
+  oracle_q1_ns?: number;
+  oracle_q3_ns?: number;
+  oracle_min_ns?: number;
+  oracle_max_ns?: number;
   greedy_doubling_exponent: number | null;
   oracle_doubling_exponent: number | null;
+}
+
+export interface ComplexityEngineEnvironment {
+  os?: string;
+  kernel_release?: string;
+  architecture?: string;
+  cpu_model?: string;
+  logical_cpus?: number;
+  compiler?: string;
+  cpp_standard?: string;
+  build_configuration?: string;
+  containerized?: boolean;
+  timer_clock?: string;
+  anti_optimization_barrier?: string;
+}
+
+export interface ComplexityBackendEnvironment {
+  java_version?: string;
+  jvm_name?: string;
+  jvm_vendor?: string;
+  os_name?: string;
+  os_arch?: string;
+  available_processors?: number;
+  spring_boot_version?: string;
+  subprocess_transport?: string;
+  ipc_roundtrip_ms?: number;
+  jvm_warmup_note?: string;
 }
 
 export interface ComplexityLabResponse {
@@ -684,14 +730,45 @@ export interface ComplexityLabResponse {
   problem_type: string;
   strategy_id: string;
   oracle_id: string;
+  sizes?: number[];
+  warmup_iterations?: number;
   repeats: number;
   seed: number;
+  timeout_ms?: number;
   empirical_greedy_slope: number;
   greedy_r2: number;
   empirical_oracle_slope: number;
   oracle_r2: number;
+  regression_reliable?: boolean;
+  regression_warning?: string;
   theoretical_greedy: string;
   theoretical_oracle: string;
+  auxiliary_scaling_rule?: string;
+  theoretical_model?: {
+    greedy_big_o: string;
+    oracle_big_o: string;
+    auxiliary_scaling_rule: string;
+    is_asymptotic_proof: boolean;
+  };
+  empirical_model?: {
+    fit_method: string;
+    greedy_exponent: number;
+    greedy_r2: number;
+    oracle_exponent: number;
+    oracle_r2: number;
+    points_count: number;
+    underconstrained: boolean;
+    regression_reliable: boolean;
+    regression_warning: string;
+  };
   caveat: string;
+  methodology_warnings?: string[];
+  environment?: ComplexityEngineEnvironment;
+  runtime_environment?: {
+    engine?: ComplexityEngineEnvironment;
+    backend?: ComplexityBackendEnvironment;
+  };
+  benchmark_config?: Record<string, unknown>;
+  config_digest?: string;
   points: ComplexityPoint[];
 }

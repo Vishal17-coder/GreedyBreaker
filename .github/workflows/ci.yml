@@ -5,12 +5,18 @@ on:
     branches: [main, extraordinary-v3]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   engine:
     name: C++20 Engine (CMake + Ninja + CTest)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
       - name: Configure and build engine
@@ -27,8 +33,11 @@ jobs:
     name: Spring Boot 3 Backend (Java 21 + Maven)
     needs: engine
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -52,8 +61,11 @@ jobs:
   frontend:
     name: React Frontend (oxlint + Vitest + TypeScript + Vite)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

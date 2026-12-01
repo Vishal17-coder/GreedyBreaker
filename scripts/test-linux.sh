@@ -27,7 +27,7 @@ run_frontend() {
     npm ci
     cp package-lock.json node_modules/.package-lock.json
   fi
-  npx tsc --noEmit
+  npx tsc -b --noEmit
   npm run lint
   if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
     npm test -- --run

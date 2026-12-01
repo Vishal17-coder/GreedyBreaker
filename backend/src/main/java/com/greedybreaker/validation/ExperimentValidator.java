@@ -17,6 +17,8 @@ import java.util.List;
 @Component
 public class ExperimentValidator {
 
+    private static final int MAX_SEARCH_SPACE_BYTES = 32_768;
+
     private final EngineProperties engineProperties;
     private final ProblemRegistryService problemRegistryService;
 
@@ -84,23 +86,27 @@ public class ExperimentValidator {
 
         // 2. Search Space Structure & Range Checks
         JsonNode space = request.getSearchSpace();
-        if (space == null || space.isNull() || space.isEmpty()) {
-            errors.add(new ValidationResultDTO.ValidationErrorItem("search_space", "null", "search_space definition cannot be empty."));
+        int preRangeErrors = errors.size();
+        if (space == null || space.isNull() || !space.isObject() || space.isEmpty()) {
+            errors.add(new ValidationResultDTO.ValidationErrorItem("search_space", "null", "search_space definition must be a non-empty JSON object."));
+        } else if (space.toString().length() > MAX_SEARCH_SPACE_BYTES) {
+            errors.add(new ValidationResultDTO.ValidationErrorItem("search_space", "<oversized>", "search_space payload exceeds 32 KiB limit."));
         } else {
-            validateSearchSpaceRanges(request.getProblemType(), space, errors, warnings);
+            validateSearchSpaceRanges(request.getProblemType(), space, errors);
         }
 
-        // 3. Search Space Cardinality Estimation
-        long estimatedSize = estimateCardinality(request.getProblemType(), space);
+        // 3. Search Space Cardinality Estimation (skip loop over invalid range inputs)
+        boolean rangesValid = errors.size() == preRangeErrors;
+        long estimatedSize = rangesValid ? estimateCardinality(request.getProblemType(), space) : 0L;
         result.setEstimatedSpaceSize(estimatedSize);
 
-        if (request.getStrategy() == SearchStrategy.EXHAUSTIVE && estimatedSize > 1_000_000_000_000L) {
+        if (rangesValid && request.getStrategy() == SearchStrategy.EXHAUSTIVE && estimatedSize > 1_000_000_000_000L) {
             errors.add(new ValidationResultDTO.ValidationErrorItem(
                     "strategy",
                     "EXHAUSTIVE",
                     "Exhaustive search space exceeds 10^12 instances. Switch to RANDOMIZED or GUIDED strategy, or restrict bounds."
             ));
-        } else if (estimatedSize > 100_000_000L && request.getStrategy() == SearchStrategy.EXHAUSTIVE) {
+        } else if (rangesValid && estimatedSize > 100_000_000L && request.getStrategy() == SearchStrategy.EXHAUSTIVE) {
             warnings.add("Large search space (" + estimatedSize + " instances). Search may be terminated early by max_candidates budget.");
         }
 
@@ -117,13 +123,23 @@ public class ExperimentValidator {
     }
 
     private void validateSearchSpaceRanges(ProblemType type, JsonNode space,
-                                           List<ValidationResultDTO.ValidationErrorItem> errors,
-                                           List<String> warnings) {
+                                           List<ValidationResultDTO.ValidationErrorItem> errors) {
         switch (type) {
             case COIN_CHANGE -> {
-                validateRange(space, "denomination_count", errors, 1, 50);
-                validateRange(space, "denomination_range", errors, 1, 100_000);
+                boolean okK = validateRange(space, "denomination_count", errors, 1, 50);
+                boolean okD = validateRange(space, "denomination_range", errors, 1, 100_000);
                 validateRange(space, "target_range", errors, 1, 100_000);
+                if (okK && okD) {
+                    long kMin = space.get("denomination_count").get("min").asLong();
+                    long dSpan = space.get("denomination_range").get("max").asLong()
+                            - space.get("denomination_range").get("min").asLong() + 1;
+                    if (dSpan < kMin) {
+                        errors.add(new ValidationResultDTO.ValidationErrorItem(
+                                "denomination_range",
+                                String.valueOf(dSpan),
+                                "denomination_range span (" + dSpan + ") must be at least denomination_count.min (" + kMin + ")."));
+                    }
+                }
             }
             case KNAPSACK_01, FRACTIONAL_KNAPSACK -> {
                 validateRange(space, "item_count", errors, 1, 50);
@@ -141,30 +157,58 @@ public class ExperimentValidator {
                 validateRange(space, "frequency_range", errors, 1, 100_000);
             }
             case SET_COVER -> {
-                validateRange(space, "universe_size", errors, 2, 20);
+                boolean okU = validateRange(space, "universe_size", errors, 2, 20);
                 validateRange(space, "subset_count", errors, 2, 16);
-                validateRange(space, "subset_size_range", errors, 1, 20);
+                boolean okS = validateRange(space, "subset_size_range", errors, 1, 20);
+                if (okU && okS) {
+                    long sMin = space.get("subset_size_range").get("min").asLong();
+                    long uMax = space.get("universe_size").get("max").asLong();
+                    if (sMin > uMax) {
+                        errors.add(new ValidationResultDTO.ValidationErrorItem(
+                                "subset_size_range.min",
+                                String.valueOf(sMin),
+                                "subset_size_range.min (" + sMin + ") cannot exceed universe_size.max (" + uMax + ")."));
+                    }
+                }
             }
             case BIN_PACKING -> {
                 validateRange(space, "item_count", errors, 2, 16);
-                validateRange(space, "size_range", errors, 1, 1000);
-                validateRange(space, "capacity_range", errors, 1, 1000);
+                boolean okS = validateRange(space, "size_range", errors, 1, 1000);
+                boolean okC = validateRange(space, "capacity_range", errors, 1, 1000);
+                if (okS && okC) {
+                    long sMin = space.get("size_range").get("min").asLong();
+                    long cMin = space.get("capacity_range").get("min").asLong();
+                    if (cMin < sMin) {
+                        errors.add(new ValidationResultDTO.ValidationErrorItem(
+                                "capacity_range.min",
+                                String.valueOf(cMin),
+                                "capacity_range.min (" + cMin + ") must be at least size_range.min (" + sMin + ")."));
+                    }
+                }
             }
         }
     }
 
-    private void validateRange(JsonNode parent, String field, List<ValidationResultDTO.ValidationErrorItem> errors, long hardMin, long hardMax) {
+    private boolean validateRange(JsonNode parent, String field, List<ValidationResultDTO.ValidationErrorItem> errors, long hardMin, long hardMax) {
         if (!parent.has(field)) {
             errors.add(new ValidationResultDTO.ValidationErrorItem(field, "missing", "Required range field '" + field + "' is missing."));
-            return;
+            return false;
         }
         JsonNode r = parent.get(field);
-        if (!r.has("min") || !r.has("max")) {
+        if (!r.isObject() || !r.has("min") || !r.has("max")) {
             errors.add(new ValidationResultDTO.ValidationErrorItem(field, r.toString(), "Range '" + field + "' must specify both 'min' and 'max'."));
-            return;
+            return false;
         }
-        long min = r.get("min").asLong();
-        long max = r.get("max").asLong();
+        JsonNode minNode = r.get("min");
+        JsonNode maxNode = r.get("max");
+        if (!minNode.isIntegralNumber() || !maxNode.isIntegralNumber()
+                || !minNode.canConvertToLong() || !maxNode.canConvertToLong()) {
+            errors.add(new ValidationResultDTO.ValidationErrorItem(field, r.toString(), "Range '" + field + "' bounds 'min' and 'max' must be finite integers."));
+            return false;
+        }
+        long min = minNode.asLong();
+        long max = maxNode.asLong();
+        boolean valid = true;
 
         if (min > max) {
             errors.add(new ValidationResultDTO.ValidationErrorItem(
@@ -172,6 +216,7 @@ public class ExperimentValidator {
                     "{min: " + min + ", max: " + max + "}",
                     "Minimum value (" + min + ") cannot exceed maximum value (" + max + ") for range '" + field + "'."
             ));
+            valid = false;
         }
         if (min < hardMin) {
             errors.add(new ValidationResultDTO.ValidationErrorItem(
@@ -179,6 +224,7 @@ public class ExperimentValidator {
                     String.valueOf(min),
                     "Minimum value (" + min + ") cannot be less than system lower bound " + hardMin + "."
             ));
+            valid = false;
         }
         if (max > hardMax) {
             errors.add(new ValidationResultDTO.ValidationErrorItem(
@@ -186,11 +232,14 @@ public class ExperimentValidator {
                     String.valueOf(max),
                     "Maximum value (" + max + ") cannot exceed system upper bound " + hardMax + "."
             ));
+            valid = false;
         }
+        return valid;
     }
 
     private long estimateCardinality(ProblemType type, JsonNode space) {
         if (space == null || space.isNull()) return 0;
+        final long CAP = 1_000_000_000_000L;
         try {
             switch (type) {
                 case COIN_CHANGE -> {
@@ -200,9 +249,11 @@ public class ExperimentValidator {
                     long tSpan = Math.max(0, space.path("target_range").path("max").asLong(20) - space.path("target_range").path("min").asLong(1) + 1);
                     long combos = 0;
                     for (long k = kMin; k <= kMax; ++k) {
-                        combos += nCr(dSpan, k);
+                        combos = Math.min(CAP, combos + nCr(dSpan, k));
+                        if (combos >= CAP) break;
                     }
-                    return combos * tSpan;
+                    if (combos == 0 || tSpan == 0) return 0;
+                    return (combos > CAP / tSpan) ? CAP : combos * tSpan;
                 }
                 case KNAPSACK_01, FRACTIONAL_KNAPSACK -> {
                     long nMax = space.path("item_count").path("max").asLong(4);
@@ -211,7 +262,7 @@ public class ExperimentValidator {
                     long cSpan = Math.max(1, space.path("capacity_range").path("max").asLong(30) - space.path("capacity_range").path("min").asLong(10) + 1);
                     double itemPairs = (double) wSpan * vSpan;
                     double total = Math.pow(itemPairs, nMax) * cSpan;
-                    return (total > 1e12) ? 1_000_000_000_000L : (long) total;
+                    return (total > 1e12) ? CAP : (long) total;
                 }
                 case ACTIVITY_SELECTION -> {
                     long nMax = space.path("activity_count").path("max").asLong(4);
@@ -219,26 +270,54 @@ public class ExperimentValidator {
                     long dSpan = Math.max(1, space.path("duration_range").path("max").asLong(10) - space.path("duration_range").path("min").asLong(1) + 1);
                     double options = (double) tSpan * dSpan;
                     double total = Math.pow(options, nMax);
-                    return (total > 1e12) ? 1_000_000_000_000L : (long) total;
+                    return (total > 1e12) ? CAP : (long) total;
                 }
                 case HUFFMAN_CODING -> {
                     long nMax = space.path("symbol_count").path("max").asLong(4);
                     long fSpan = Math.max(1, space.path("frequency_range").path("max").asLong(100) - space.path("frequency_range").path("min").asLong(1) + 1);
                     double total = Math.pow(fSpan, nMax);
-                    return (total > 1e12) ? 1_000_000_000_000L : (long) total;
+                    return (total > 1e12) ? CAP : (long) total;
                 }
                 case SET_COVER -> {
+                    long uMin = space.path("universe_size").path("min").asLong(6);
                     long uMax = space.path("universe_size").path("max").asLong(6);
+                    long mMin = space.path("subset_count").path("min").asLong(4);
                     long mMax = space.path("subset_count").path("max").asLong(4);
-                    double total = Math.pow(Math.pow(2.0, Math.min(20, uMax)), mMax);
-                    return (total > 1e12) ? 1_000_000_000_000L : (long) total;
+                    long sMin = space.path("subset_size_range").path("min").asLong(1);
+                    long sMax = space.path("subset_size_range").path("max").asLong(6);
+                    long total = 0;
+                    for (long u = uMin; u <= uMax; ++u) {
+                        long perSubset = 0;
+                        for (long k = sMin; k <= Math.min(u, sMax); ++k) {
+                            perSubset = Math.min(CAP, perSubset + nCr(u, k));
+                        }
+                        if (perSubset == 0) continue;
+                        for (long m = mMin; m <= mMax; ++m) {
+                            long ways = (perSubset >= CAP) ? CAP : nCr(perSubset + m - 1, m);
+                            total = Math.min(CAP, total + ways);
+                            if (total >= CAP) return CAP;
+                        }
+                    }
+                    return total;
                 }
                 case BIN_PACKING -> {
+                    long nMin = space.path("item_count").path("min").asLong(6);
                     long nMax = space.path("item_count").path("max").asLong(6);
-                    long sSpan = Math.max(1, space.path("size_range").path("max").asLong(10) - space.path("size_range").path("min").asLong(1) + 1);
-                    long cSpan = Math.max(1, space.path("capacity_range").path("max").asLong(12) - space.path("capacity_range").path("min").asLong(8) + 1);
-                    double total = Math.pow(sSpan, nMax) * cSpan;
-                    return (total > 1e12) ? 1_000_000_000_000L : (long) total;
+                    long sMin = space.path("size_range").path("min").asLong(1);
+                    long sMax = space.path("size_range").path("max").asLong(10);
+                    long cMin = space.path("capacity_range").path("min").asLong(8);
+                    long cMax = space.path("capacity_range").path("max").asLong(12);
+                    double total = 0;
+                    for (long c = cMin; c <= cMax; ++c) {
+                        long effMax = Math.min(sMax, c);
+                        if (effMax < sMin) continue;
+                        long sSpan = effMax - sMin + 1;
+                        for (long n = nMin; n <= nMax; ++n) {
+                            total += Math.pow(sSpan, n);
+                            if (total >= 1e12) return CAP;
+                        }
+                    }
+                    return (long) total;
                 }
             }
         } catch (Exception e) {

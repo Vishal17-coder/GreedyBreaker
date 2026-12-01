@@ -216,12 +216,14 @@ core::OracleResult CoinChangeProblem::solve_exact_bfs(const CoinChangeInstance& 
 
         for (int64_t c : inst.denominations) {
             ++states_count;
-            int64_t next = curr + c;
-            if (next <= target && !visited[static_cast<size_t>(next)]) {
-                visited[static_cast<size_t>(next)] = true;
-                parent_coin[static_cast<size_t>(next)] = c;
-                parent_node[static_cast<size_t>(next)] = curr;
-                q.push(next);
+            if (c <= target - curr) {
+                int64_t next = curr + c;
+                if (!visited[static_cast<size_t>(next)]) {
+                    visited[static_cast<size_t>(next)] = true;
+                    parent_coin[static_cast<size_t>(next)] = c;
+                    parent_node[static_cast<size_t>(next)] = curr;
+                    q.push(next);
+                }
             }
         }
     }

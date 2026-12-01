@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <string>
 
@@ -11,7 +12,12 @@ struct IntRange {
     int64_t max{0};
 
     [[nodiscard]] int64_t span() const noexcept {
-        return (max >= min) ? (max - min + 1) : 0;
+        if (max < min) return 0;
+        uint64_t diff = static_cast<uint64_t>(max) - static_cast<uint64_t>(min);
+        if (diff >= static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+            return std::numeric_limits<int64_t>::max();
+        }
+        return static_cast<int64_t>(diff + 1ULL);
     }
 };
 

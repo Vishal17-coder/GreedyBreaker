@@ -258,10 +258,22 @@ core::OracleResult Knapsack01Problem::solve_exact_dp(const Knapsack01Instance& i
         }
     } else {
         // Non-scalable fractional weights or huge capacity beyond exact table budget with N > 16:
-        // Use a bounded conservative-rounding DP and explicitly mark confidence as APPROXIMATION.
+        // Use a bounded conservative-rounding DP (keeping N * (W_scaled + 1) <= kMaxExactDpCells)
+        // and explicitly mark confidence as APPROXIMATION.
         result.confidence = core::OracleConfidence::APPROXIMATION;
         result.oracle_method = "Bounded Scaled DP Approximation (exceeded exact scaling/N<=16 limits)";
-        W_scaled = 10000;
+        int64_t approx_cap = static_cast<int64_t>(std::max<uint64_t>(100ULL, std::min<uint64_t>(10000ULL, kMaxExactDpCells / std::max<size_t>(N + 1, 1))));
+        W_scaled = approx_cap;
+    }
+
+    if (N > kMaxExactDpCells) {
+        result.confidence = core::OracleConfidence::APPROXIMATION;
+        result.oracle_method = "Greedy fallback (exceeded 5M DP cell limit)";
+        auto g = solve_greedy(inst, "density_or_best_item");
+        result.optimal_value = g.objective_value;
+        result.items_selected = g.items_selected;
+        result.solution_description = "Instance item count exceeded DP cell budget; 1/2-approx fallback.";
+        return result;
     }
 
     const size_t stride = static_cast<size_t>(W_scaled) + 1;

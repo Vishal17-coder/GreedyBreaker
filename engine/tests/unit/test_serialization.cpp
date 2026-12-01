@@ -1,4 +1,6 @@
 #include <gtest/gtest.h>
+#include <cmath>
+#include <limits>
 #include "greedybreaker/core/sha256.hpp"
 #include "greedybreaker/serialization/json_adapters.hpp"
 #include "greedybreaker/search/search_result.hpp"
@@ -109,4 +111,21 @@ TEST(SerializationTest, Sha256MatchesNistTestVectorsAndCanonicalizesJson) {
     EXPECT_EQ(canonical_json(a), "{\"a\":{\"x\":0,\"y\":1.5},\"b\":10}");
     EXPECT_EQ(canonical_json(a), canonical_json(b));
     EXPECT_EQ(sha256_hex(canonical_json(a)), sha256_hex(canonical_json(b)));
+
+    // Control characters escape uppercase matching Jackson ObjectMapper (\u001F), and Feasibility null inf roundtrips safely
+    nlohmann::json ctrl{{"msg", std::string("a\x1f" "b")}};
+    EXPECT_EQ(canonical_json(ctrl), "{\"msg\":\"a\\u001Fb\"}");
+
+    VerificationResult feas;
+    feas.status = VerificationStatus::FEASIBILITY_FAILURE;
+    feas.is_counterexample = true;
+    feas.greedy_value = std::numeric_limits<double>::infinity();
+    feas.optimal_value = 2.0;
+    feas.absolute_gap = std::numeric_limits<double>::infinity();
+    feas.relative_gap = std::numeric_limits<double>::infinity();
+    feas.failure_percent = 100.0;
+    nlohmann::json feas_json = feas;
+    auto feas_back = feas_json.get<VerificationResult>();
+    EXPECT_TRUE(feas_back.is_counterexample);
+    EXPECT_TRUE(std::isinf(feas_back.absolute_gap));
 }

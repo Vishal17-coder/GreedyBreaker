@@ -100,7 +100,6 @@ public class ExperimentService {
         return result;
     }
 
-    @Transactional
     public ExecutionResultDTO runExperiment(String experimentId) {
         Experiment experiment = getExperimentEntity(experimentId);
 
@@ -114,6 +113,10 @@ public class ExperimentService {
             }
         } else if (experiment.getStatus() == ExperimentStatus.INVALID) {
             throw new InvalidConfigurationException("Cannot run experiment: status is INVALID.");
+        } else if (experiment.getStatus() == ExperimentStatus.RUNNING || experiment.getStatus() == ExperimentStatus.QUEUED) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT,
+                    "Experiment is already running.");
         }
 
         experiment.setStatus(ExperimentStatus.RUNNING);
@@ -194,16 +197,14 @@ public class ExperimentService {
 
         String expectedIntegrityHash = reproducibilityService.computeIntegrityHash(experiment, cfg);
         String engineIntegrityHash = sr.getIntegrityHash();
-        if (engineIntegrityHash == null || engineIntegrityHash.isBlank()) {
-            sr.setIntegrityHash(expectedIntegrityHash);
-        } else if (!expectedIntegrityHash.equals(engineIntegrityHash)) {
+        if (engineIntegrityHash == null || engineIntegrityHash.isBlank() || !expectedIntegrityHash.equals(engineIntegrityHash)) {
             experiment.setStatus(ExperimentStatus.FAILED);
             execution.setStatus(ExperimentStatus.FAILED);
-            execution.setStatusMessage("Engine integrity_hash verification failed.");
+            execution.setStatusMessage("Engine integrity_hash verification failed (missing or mismatched).");
             executionRepository.save(execution);
             experimentRepository.save(experiment);
             throw new EngineExecutionException(
-                    "Tampered or mismatched integrity_hash rejected by backend.", 0, execRes.getStderr());
+                    "Tampered, missing, or mismatched integrity_hash rejected by backend.", 0, execRes.getStderr());
         }
         execution.setIntegrityHash(sr.getIntegrityHash());
 
@@ -218,16 +219,14 @@ public class ExperimentService {
         String computedDigest = reproducibilityService.computeResultDigest(
                 sr.getInstancesEvaluated(), sr.getCounterexamplesFound(), sr.getRawWorstGap(), sr.getRawAverageGap(),
                 minimalInstNode);
-        if (sr.getResultDigest() == null || sr.getResultDigest().isBlank()) {
-            sr.setResultDigest(computedDigest);
-        } else if (!computedDigest.equals(sr.getResultDigest())) {
+        if (sr.getResultDigest() == null || sr.getResultDigest().isBlank() || !computedDigest.equals(sr.getResultDigest())) {
             experiment.setStatus(ExperimentStatus.FAILED);
             execution.setStatus(ExperimentStatus.FAILED);
-            execution.setStatusMessage("Engine result_digest verification failed.");
+            execution.setStatusMessage("Engine result_digest verification failed (missing or mismatched).");
             executionRepository.save(execution);
             experimentRepository.save(experiment);
             throw new EngineExecutionException(
-                    "Tampered or mismatched result_digest rejected by backend.", 0, execRes.getStderr());
+                    "Tampered, missing, or mismatched result_digest rejected by backend.", 0, execRes.getStderr());
         }
         execution.setResultDigest(sr.getResultDigest());
 
@@ -279,10 +278,11 @@ public class ExperimentService {
 
             if (output.getMinimizationResult() != null) {
                 EngineOutputDTO.EngineMinimizationResult mr = output.getMinimizationResult();
+                String fallbackInst = sr.getBestInstance() != null ? sr.getBestInstance().toString() : "{}";
                 ce.setOriginalInstanceJson(mr.getOriginalInstance() != null ? mr.getOriginalInstance().toString()
-                        : sr.getBestInstance().toString());
+                        : fallbackInst);
                 ce.setMinimalInstanceJson(mr.getMinimalInstance() != null ? mr.getMinimalInstance().toString()
-                        : sr.getBestInstance().toString());
+                        : fallbackInst);
                 ce.setReductionSteps(mr.getReductionSteps());
                 ce.setReductionPercent(mr.getReductionPercent());
                 ce.setMinimalityStatus(mr.getMinimalityStatus() != null ? mr.getMinimalityStatus()
@@ -520,7 +520,6 @@ public class ExperimentService {
         return dto;
     }
 
-    @Transactional
     public ReproductionResultDTO reproduceExperiment(String experimentId) {
         Experiment original = getExperimentEntity(experimentId);
         ExperimentExecution originalExec = executionRepository.findFirstByExperimentIdOrderByStartedAtDesc(experimentId)
@@ -531,8 +530,11 @@ public class ExperimentService {
 
         // 1. Create a brand new reproduction experiment linked to parent
         String reproId = "exp-repro-" + UUID.randomUUID().toString().substring(0, 8);
-        Experiment reproduction = new Experiment(reproId, "Reproduction of " + original.getName(),
-                original.getProblemType());
+        String reproName = "Reproduction of " + original.getName();
+        if (reproName.length() > 255) {
+            reproName = reproName.substring(0, 255);
+        }
+        Experiment reproduction = new Experiment(reproId, reproName, original.getProblemType());
         reproduction.setDescription("Deterministic reproduction run of experiment " + original.getId());
         reproduction.setParentExperimentId(original.getId());
         reproduction.setStatus(ExperimentStatus.VALID);
@@ -553,22 +555,36 @@ public class ExperimentService {
         // 2. Execute reproduction
         ExecutionResultDTO reproResult = runExperiment(reproId);
 
-        // 3. Compare with original execution including SHA-256 integrity_hash and
-        // result_digest
+        String expectedOrigIntegrity = reproducibilityService.computeIntegrityHash(original, origCfg);
+        String origIntegrity = originalExec.getIntegrityHash() != null
+                ? originalExec.getIntegrityHash()
+                : expectedOrigIntegrity;
+        String origDigest = originalExec.getResultDigest();
+
+        if (reproResult.getSearchResult() == null) {
+            ReproductionResultDTO dto = new ReproductionResultDTO();
+            dto.setReproductionExperimentId(reproId);
+            dto.setOriginalExperimentId(original.getId());
+            dto.setStatus(reproResult.getStatus());
+            dto.setDeterministicMatch(false);
+            dto.setHashVerified(false);
+            dto.setOriginalIntegrityHash(origIntegrity);
+            dto.setOriginalResultDigest(origDigest);
+            dto.setMatchSummary("Reproduction run did not complete with a search_result (status: " + reproResult.getStatus() + ").");
+            dto.setCreatedAt(reproduction.getCreatedAt());
+            return dto;
+        }
+
+        // 3. Compare with original execution including SHA-256 integrity_hash and result_digest
         boolean metricsMatch = (originalExec.getInstancesEvaluated() == reproResult.getSearchResult()
                 .getInstancesEvaluated())
                 && (originalExec.getCounterexamplesFound() == reproResult.getSearchResult().getCounterexamplesFound())
                 && (Math.abs(originalExec.getWorstGap() - reproResult.getSearchResult().getWorstGap()) < 1e-9);
 
-        String expectedOrigIntegrity = reproducibilityService.computeIntegrityHash(original, origCfg);
-        String origIntegrity = originalExec.getIntegrityHash() != null
-                ? originalExec.getIntegrityHash()
-                : expectedOrigIntegrity;
         String reproIntegrity = reproResult.getSearchResult().getIntegrityHash() != null
                 ? reproResult.getSearchResult().getIntegrityHash()
                 : reproducibilityService.computeIntegrityHash(reproduction, newCfg);
 
-        String origDigest = originalExec.getResultDigest();
         String reproDigest = reproResult.getSearchResult().getResultDigest();
         boolean hashVerified = origIntegrity.equals(expectedOrigIntegrity)
                 && origIntegrity.equals(reproIntegrity)
@@ -579,7 +595,7 @@ public class ExperimentService {
         ReproductionResultDTO dto = new ReproductionResultDTO();
         dto.setReproductionExperimentId(reproId);
         dto.setOriginalExperimentId(original.getId());
-        dto.setStatus(reproduction.getStatus());
+        dto.setStatus(reproResult.getStatus());
         dto.setDeterministicMatch(matches);
         dto.setHashVerified(hashVerified);
         dto.setOriginalIntegrityHash(origIntegrity);

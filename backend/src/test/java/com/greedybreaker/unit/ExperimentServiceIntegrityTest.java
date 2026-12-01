@@ -132,6 +132,27 @@ class ExperimentServiceIntegrityTest {
     }
 
     @Test
+    @DisplayName("Backend fails closed when engine omits or blanks integrity_hash or result_digest")
+    void rejectsMissingOrBlankHashes() {
+        Experiment exp = validCoinChangeExperiment();
+        when(experimentRepository.findById("exp-tamper-1")).thenReturn(Optional.of(exp));
+        when(experimentRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(executionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        EngineOutputDTO blankIntegrity = validOutputFor(exp);
+        blankIntegrity.getSearchResult().setIntegrityHash("");
+        when(engineSupervisor.executeEngine(any(), anyLong()))
+                .thenReturn(new EngineProcessSupervisor.ProcessExecutionResult(false, 0, blankIntegrity, "", "", 5.0));
+        assertThrows(EngineExecutionException.class, () -> experimentService.runExperiment("exp-tamper-1"));
+
+        EngineOutputDTO nullDigest = validOutputFor(exp);
+        nullDigest.getSearchResult().setResultDigest(null);
+        when(engineSupervisor.executeEngine(any(), anyLong()))
+                .thenReturn(new EngineProcessSupervisor.ProcessExecutionResult(false, 0, nullDigest, "", "", 5.0));
+        assertThrows(EngineExecutionException.class, () -> experimentService.runExperiment("exp-tamper-1"));
+    }
+
+    @Test
     @DisplayName("Backend maps process timeout and engine TIMED_OUT code to TIMED_OUT state cleanly")
     void mapsTimeoutPathsCleanly() {
         Experiment expProcessTimeout = validCoinChangeExperiment();

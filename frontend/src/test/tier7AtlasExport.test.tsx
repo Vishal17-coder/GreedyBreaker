@@ -2,9 +2,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ExperimentDetailPage } from '../pages/ExperimentDetailPage';
+import { ExperimentsPage } from '../pages/ExperimentsPage';
 import { FailureAtlasPage } from '../pages/FailureAtlasPage';
 import { ThemeProvider } from '../components/ThemeProvider';
 import { ToastProvider } from '../components/ToastProvider';
+import { getErrorMessage } from '../api';
 import {
   buildCounterexampleGoogleTestExport,
   buildCounterexampleJsonExport,
@@ -144,5 +146,69 @@ describe('Tier 7 Witness Exporters & Failure Atlas', () => {
     });
     expect(screen.getByText('Bin Packing Universal Decreasing Trap (6 Items)')).toBeInTheDocument();
     expect(screen.queryByText('Set Cover Chvatal Overlap Trap')).not.toBeInTheDocument();
+  });
+
+  it('escapes LaTeX macros, C++ raw-string delimiters, and surfaces 422 validation_errors cleanly', () => {
+    const hostileExp: ExperimentDetail = {
+      ...SAMPLE_EXP,
+      name: 'Test \\input{/etc/passwd}\n$x^{2}$ ~_#%&{}',
+      configuration: {
+        ...SAMPLE_EXP.configuration!,
+        strategy_id: 'strat"); system("id"); //',
+      },
+    };
+    const hostileCx: CounterexampleDTO = {
+      ...SAMPLE_CX,
+      minimal_instance: { trap: ')GBJSON"; evil();' },
+    };
+
+    const tex = buildCounterexampleLatexExport(hostileExp, hostileCx);
+    expect(tex).toContain('\\textbackslash{}input\\{/etc/passwd\\}');
+    expect(tex).not.toContain('\n$');
+    expect(tex).toContain('\\textasciicircum{}');
+    expect(tex).toContain('\\textasciitilde{}');
+
+    const cpp = buildCounterexampleGoogleTestExport(hostileExp, hostileCx);
+    expect(cpp).toContain('R"GBJSON_X(');
+    expect(cpp).toContain(')GBJSON_X"');
+    expect(cpp).toContain('"strat\\"); system(\\"id\\"); //"');
+
+    const msg422 = getErrorMessage({
+      is_valid: false,
+      validation_errors: [
+        { field: 'symbol_count.max', message: 'Exceeds N <= 14 cap' },
+      ],
+    });
+    expect(msg422).toContain('symbol_count.max: Exceeds N <= 14 cap');
+
+    const msg400 = getErrorMessage({
+      status: 400,
+      detail: 'Request payload failed schema validation.',
+      errors: ['name: Experiment name cannot exceed 255 characters'],
+    });
+    expect(msg400).toContain('Experiment name cannot exceed 255 characters');
+  });
+
+  it('keeps filter dropdown accessible when ExperimentsPage API request fails', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: async () => ({ status: 400, detail: 'Invalid filter query' }),
+    }));
+
+    render(
+      <MemoryRouter>
+        <ThemeProvider>
+          <ToastProvider>
+            <ExperimentsPage />
+          </ToastProvider>
+        </ThemeProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Invalid filter query')).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText('Problem Family')).toBeInTheDocument();
   });
 });

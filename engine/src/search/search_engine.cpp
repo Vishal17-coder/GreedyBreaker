@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <numeric>
 #include <random>
 #include <string>
@@ -105,12 +106,13 @@ struct SearchRunState {
     bool candidate_limit_hit{false};
     bool early_stopped_any{false};
     bool exhausted_space{false};
+    bool truncated_space{false};
     uint64_t current_budget{0};
 
     bool can_continue() {
-        auto now = std::chrono::steady_clock::now();
-        if (std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count() >=
-            static_cast<int64_t>(config.max_time_ms)) {
+        auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - start).count();
+        if (elapsed_ms >= 0 && static_cast<uint64_t>(elapsed_ms) >= config.max_time_ms) {
             time_limit_hit = true;
             return false;
         }
@@ -338,10 +340,17 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
         {"result_digest", ""}
     };
 
-    if (config.max_candidates == 0) {
-        res.status = core::Status::InvalidConfiguration("max_candidates must be at least 1.");
+    if (config.max_candidates == 0 || config.max_candidates > 10'000'000ULL) {
+        res.status = core::Status::InvalidConfiguration("max_candidates must be in [1, 10000000].");
         return res;
     }
+    if (config.max_time_ms > 300'000ULL) {
+        res.status = core::Status::InvalidConfiguration("max_time_ms cannot exceed 300000 ms.");
+        return res;
+    }
+    const uint64_t attempts_cap = (config.max_candidates > std::numeric_limits<uint64_t>::max() / 4ULL)
+        ? std::numeric_limits<uint64_t>::max()
+        : (config.max_candidates * 4ULL);
     if (!is_valid_strategy_id(config.problem_type, config.strategy_id)) {
         res.status = core::Status::InvalidConfiguration(
             "Unsupported strategy_id '" + config.strategy_id + "' for problem '" + config.problem_type + "'.");
@@ -380,8 +389,11 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
             space = config.search_space.get<CoinChangeSearchSpace>();
         }
         if (space.denomination_count.min < 1 || space.denomination_count.min > space.denomination_count.max ||
+            space.denomination_count.max > 50 ||
             space.denomination_range.min < 1 || space.denomination_range.min > space.denomination_range.max ||
+            space.denomination_range.max > 100'000 ||
             space.target_range.min < 1 || space.target_range.min > space.target_range.max ||
+            space.target_range.max > 100'000 ||
             space.denomination_range.span() < space.denomination_count.min) {
             res.status = core::Status::InvalidConfiguration("Invalid coin_change search_space bounds.");
             return res;
@@ -452,9 +464,10 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
             std::uniform_int_distribution<int64_t> dist_d(space.denomination_range.min, space.denomination_range.max);
             std::uniform_int_distribution<int64_t> dist_t(space.target_range.min, space.target_range.max);
             uint64_t attempts = 0;
-            while (!guided_done && res.instances_evaluated < guided_cap && attempts < config.max_candidates * 4) {
+            const int64_t d_span = space.denomination_range.span();
+            while (!guided_done && res.instances_evaluated < guided_cap && attempts < attempts_cap && state.can_continue()) {
                 ++attempts;
-                int64_t k = dist_k(rng);
+                int64_t k = std::min(dist_k(rng), d_span);
                 std::vector<int64_t> coins;
                 if (space.denomination_range.min <= 1 && k >= 2) coins.push_back(1);
                 while (static_cast<int64_t>(coins.size()) < k) {
@@ -462,7 +475,7 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
                     if (std::find(coins.begin(), coins.end(), v) == coins.end()) coins.push_back(v);
                 }
                 std::sort(coins.begin(), coins.end());
-                int64_t t = (coins.size() >= 2 && 2 * coins[1] <= space.target_range.max && 2 * coins[1] >= space.target_range.min && (attempts % 2 == 0))
+                int64_t t = (coins.size() >= 2 && coins[1] <= space.target_range.max / 2 && 2 * coins[1] >= space.target_range.min && (attempts % 2 == 0))
                     ? (2 * coins[1])
                     : dist_t(rng);
                 if (!eval_coin({coins, t})) guided_done = true;
@@ -476,9 +489,10 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
             std::uniform_int_distribution<int64_t> dist_d(space.denomination_range.min, space.denomination_range.max);
             std::uniform_int_distribution<int64_t> dist_t(space.target_range.min, space.target_range.max);
             uint64_t attempts = 0;
-            while (res.instances_evaluated < config.max_candidates && attempts < config.max_candidates * 4) {
+            const int64_t d_span = space.denomination_range.span();
+            while (res.instances_evaluated < config.max_candidates && attempts < attempts_cap && state.can_continue()) {
                 ++attempts;
-                int64_t k = dist_k(rng);
+                int64_t k = std::min(dist_k(rng), d_span);
                 std::vector<int64_t> coins;
                 while (static_cast<int64_t>(coins.size()) < k) {
                     int64_t v = dist_d(rng);
@@ -494,9 +508,13 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
             space = config.search_space.get<KnapsackSearchSpace>();
         }
         if (space.item_count.min < 1 || space.item_count.min > space.item_count.max ||
+            space.item_count.max > 50 ||
             space.weight_range.min < 1 || space.weight_range.min > space.weight_range.max ||
+            space.weight_range.max > 100'000 ||
             space.value_range.min < 1 || space.value_range.min > space.value_range.max ||
-            space.capacity_range.min < 1 || space.capacity_range.min > space.capacity_range.max) {
+            space.value_range.max > 100'000 ||
+            space.capacity_range.min < 1 || space.capacity_range.min > space.capacity_range.max ||
+            space.capacity_range.max > 100'000) {
             res.status = core::Status::InvalidConfiguration("Invalid knapsack search_space bounds.");
             return res;
         }
@@ -564,7 +582,7 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
                 problems::Knapsack01Instance trap{
                     {
                         {1, static_cast<double>(std::min(space.value_range.max, std::max<int64_t>(1, v_med))), static_cast<double>(w_small)},
-                        {2, static_cast<double>(std::min(space.value_range.max, v_high - 1)), static_cast<double>(w_half)},
+                        {2, static_cast<double>(std::min(space.value_range.max, std::max(space.value_range.min, v_high - 1))), static_cast<double>(w_half)},
                         {3, static_cast<double>(v_high), static_cast<double>(w_half)}
                     },
                     c_trap
@@ -614,8 +632,11 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
             space = config.search_space.get<ActivitySelectionSearchSpace>();
         }
         if (space.activity_count.min < 1 || space.activity_count.min > space.activity_count.max ||
+            space.activity_count.max > 50 ||
             space.time_range.min < 0 || space.time_range.min > space.time_range.max ||
-            space.duration_range.min < 1 || space.duration_range.min > space.duration_range.max) {
+            space.time_range.max > 100'000 ||
+            space.duration_range.min < 1 || space.duration_range.min > space.duration_range.max ||
+            space.duration_range.max > 100'000) {
             res.status = core::Status::InvalidConfiguration("Invalid activity_selection search_space bounds.");
             return res;
         }
@@ -710,8 +731,9 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
         }
         if (space.symbol_count.min < 2 || space.symbol_count.min > space.symbol_count.max ||
             space.symbol_count.max > 14 ||
-            space.frequency_range.min < 1 || space.frequency_range.min > space.frequency_range.max) {
-            res.status = core::Status::InvalidConfiguration("Invalid huffman_coding search_space bounds (symbol_count must be in [2, 14]).");
+            space.frequency_range.min < 1 || space.frequency_range.min > space.frequency_range.max ||
+            space.frequency_range.max > 100'000) {
+            res.status = core::Status::InvalidConfiguration("Invalid huffman_coding search_space bounds (symbol_count in [2, 14], frequency_range <= 100000).");
             return res;
         }
         res.estimated_space_size = space.estimate_cardinality();
@@ -802,7 +824,9 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
             space.universe_size.max > 20 ||
             space.subset_count.min < 2 || space.subset_count.min > space.subset_count.max ||
             space.subset_count.max > 16 ||
-            space.subset_size_range.min < 1 || space.subset_size_range.min > space.subset_size_range.max) {
+            space.subset_size_range.min < 1 || space.subset_size_range.min > space.subset_size_range.max ||
+            space.subset_size_range.max > 20 ||
+            space.subset_size_range.min > space.universe_size.max) {
             res.status = core::Status::InvalidConfiguration("Invalid set_cover search_space bounds (universe_size in [2,20], subset_count in [2,16]).");
             return res;
         }
@@ -833,6 +857,7 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
                 if (u > 10) {
                     // Pool of 2^u subsets would exceed streaming memory; exit to partial/sampled cleanly
                     finished_all = false;
+                    state.truncated_space = true;
                     break;
                 }
                 std::vector<std::vector<int64_t>> pool;
@@ -927,9 +952,11 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
         if (space.item_count.min < 2 || space.item_count.min > space.item_count.max ||
             space.item_count.max > 16 ||
             space.size_range.min < 1 || space.size_range.min > space.size_range.max ||
+            space.size_range.max > 1000 ||
             space.capacity_range.min < space.size_range.min ||
-            space.capacity_range.min > space.capacity_range.max) {
-            res.status = core::Status::InvalidConfiguration("Invalid bin_packing search_space bounds (item_count in [2,16], size_range.min <= capacity_range.min).");
+            space.capacity_range.min > space.capacity_range.max ||
+            space.capacity_range.max > 1000) {
+            res.status = core::Status::InvalidConfiguration("Invalid bin_packing search_space bounds (item_count in [2,16], size_range.min <= capacity_range.min, max <= 1000).");
             return res;
         }
         res.estimated_space_size = space.estimate_cardinality();
@@ -1040,7 +1067,8 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
     }
 
     // Honest coverage computed strictly from actual counts and whether the full space completed
-    if (state.exhausted_space && !state.time_limit_hit && !state.candidate_limit_hit && !state.early_stopped_any) {
+    if (state.exhausted_space && res.instances_evaluated > 0 &&
+        !state.time_limit_hit && !state.candidate_limit_hit && !state.early_stopped_any && !state.truncated_space) {
         res.coverage = SearchCoverage::EXHAUSTIVE;
         res.coverage_ratio = 1.0;
     } else if (config.strategy == SearchStrategy::EXHAUSTIVE) {
@@ -1051,8 +1079,10 @@ SearchResult SearchEngine::run(const SearchConfig& config) {
 
     if (state.time_limit_hit) {
         res.status = core::Status::TimedOut("Search reached maximum time limit (" + std::to_string(config.max_time_ms) + " ms)");
-    } else if (state.candidate_limit_hit) {
-        res.status = core::Status::SearchIncomplete("Search reached maximum candidate evaluation limit (" + std::to_string(config.max_candidates) + ")");
+    } else if (state.candidate_limit_hit || state.truncated_space) {
+        res.status = core::Status::SearchIncomplete(state.truncated_space
+            ? "Search space exceeded streaming enumeration cap and ended incomplete"
+            : ("Search reached maximum candidate evaluation limit (" + std::to_string(config.max_candidates) + ")"));
     } else if (!res.has_counterexample) {
         res.status = core::Status::NoCounterexampleFound("Search completed: no counterexample discovered within bounds");
     } else {

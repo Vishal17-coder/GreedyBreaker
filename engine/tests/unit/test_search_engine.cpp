@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
+#include <limits>
 #include "greedybreaker/search/search_engine.hpp"
 #include "greedybreaker/search/search_space.hpp"
 #include "greedybreaker/problems/coin_change.hpp"
 #include "greedybreaker/problems/knapsack_01.hpp"
+#include "greedybreaker/problems/fractional_knapsack.hpp"
 
 using namespace greedybreaker::search;
 using namespace greedybreaker::core;
@@ -325,4 +327,81 @@ TEST(SearchEngineTest, CoverageCodePathsCapHitEarlyStopAndTimeout) {
     EXPECT_EQ(res_to_rnd.status.code(), ErrorCode::TIMED_OUT);
     EXPECT_EQ(res_to_rnd.coverage, SearchCoverage::SAMPLED);
     EXPECT_EQ(res_to_rnd.instances_evaluated, 0ULL);
+}
+
+TEST(SearchEngineTest, PreventsInfiniteLoopFalseExhaustiveAndOverflows) {
+    // 1. Coin change with denomination_count.max > denomination_range.span() must not spin infinitely in GUIDED/RANDOMIZED
+    SearchConfig coin_tight;
+    coin_tight.problem_type = "coin_change";
+    coin_tight.strategy_id = "largest_denomination_first";
+    coin_tight.mode = SearchMode::PROFILE;
+    coin_tight.strategy = SearchStrategy::GUIDED;
+    coin_tight.max_candidates = 10;
+    coin_tight.max_time_ms = 1000;
+    CoinChangeSearchSpace cs_tight;
+    cs_tight.denomination_count = {2, 4};
+    cs_tight.denomination_range = {1, 2}; // span = 2 < max=4
+    cs_tight.target_range = {4, 6};
+    coin_tight.search_space = cs_tight;
+    auto res_coin = SearchEngine::run(coin_tight);
+    EXPECT_TRUE(res_coin.status.ok() || res_coin.status.code() == ErrorCode::NO_COUNTEREXAMPLE_FOUND);
+    EXPECT_LE(res_coin.instances_evaluated, 10ULL);
+
+    // 2. Set cover with universe_size > 10 in EXHAUSTIVE must NOT report NO_COUNTEREXAMPLE_FOUND with 0 evals
+    SearchConfig sc_large_u;
+    sc_large_u.problem_type = "set_cover";
+    sc_large_u.strategy = SearchStrategy::EXHAUSTIVE;
+    sc_large_u.mode = SearchMode::PROFILE;
+    sc_large_u.max_candidates = 100;
+    sc_large_u.search_space = {
+        {"universe_size", {{"min", 11}, {"max", 12}}},
+        {"subset_count", {{"min", 2}, {"max", 3}}},
+        {"subset_size_range", {{"min", 2}, {"max", 4}}}
+    };
+    auto res_sc_large = SearchEngine::run(sc_large_u);
+    EXPECT_EQ(res_sc_large.instances_evaluated, 0ULL);
+    EXPECT_EQ(res_sc_large.coverage, SearchCoverage::PARTIAL);
+    EXPECT_EQ(res_sc_large.status.code(), ErrorCode::SEARCH_INCOMPLETE);
+
+    // 3. Set cover EXHAUSTIVE cardinality matches actual evaluated unordered tuples
+    SearchConfig sc_exact;
+    sc_exact.problem_type = "set_cover";
+    sc_exact.strategy = SearchStrategy::EXHAUSTIVE;
+    sc_exact.mode = SearchMode::PROFILE;
+    sc_exact.max_candidates = 500;
+    sc_exact.search_space = {
+        {"universe_size", {{"min", 3}, {"max", 3}}},
+        {"subset_count", {{"min", 3}, {"max", 3}}},
+        {"subset_size_range", {{"min", 1}, {"max", 3}}}
+    };
+    auto res_sc_exact = SearchEngine::run(sc_exact);
+    EXPECT_EQ(res_sc_exact.coverage, SearchCoverage::EXHAUSTIVE);
+    EXPECT_EQ(res_sc_exact.instances_evaluated, res_sc_exact.estimated_space_size);
+
+    // 4. Bin packing cardinality respects size <= capacity clamp
+    SearchConfig bp_exact;
+    bp_exact.problem_type = "bin_packing";
+    bp_exact.strategy = SearchStrategy::EXHAUSTIVE;
+    bp_exact.mode = SearchMode::PROFILE;
+    bp_exact.max_candidates = 500;
+    bp_exact.search_space = {
+        {"item_count", {{"min", 2}, {"max", 2}}},
+        {"size_range", {{"min", 1}, {"max", 5}}},
+        {"capacity_range", {{"min", 3}, {"max", 3}}}
+    };
+    auto res_bp_exact = SearchEngine::run(bp_exact);
+    EXPECT_EQ(res_bp_exact.coverage, SearchCoverage::EXHAUSTIVE);
+    EXPECT_EQ(res_bp_exact.estimated_space_size, 9ULL);
+    EXPECT_EQ(res_bp_exact.instances_evaluated, 9ULL);
+
+    // 5. IntRange::span() handles INT64_MAX safely without signed overflow
+    IntRange wide{0, std::numeric_limits<int64_t>::max()};
+    EXPECT_EQ(wide.span(), std::numeric_limits<int64_t>::max());
+
+    // 6. Fractional knapsack rejects non-finite NaN/Inf inputs cleanly
+    greedybreaker::problems::FractionalKnapsackInstance bad_frac{
+        {{1, std::numeric_limits<double>::quiet_NaN(), 2.0}},
+        5.0
+    };
+    EXPECT_FALSE(greedybreaker::problems::FractionalKnapsackProblem::is_valid_instance(bad_frac));
 }

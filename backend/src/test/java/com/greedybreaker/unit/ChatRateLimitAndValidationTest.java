@@ -56,6 +56,9 @@ class ChatRateLimitAndValidationTest {
         var tooManyMsgs = new ChatRequest("exp-1",
                 IntStream.range(0, 11).mapToObj(i -> new ChatMessageDTO("user", "m" + i)).toList());
         assertFalse(validator.validate(tooManyMsgs).isEmpty());
+
+        var nullEntry = new ChatRequest("exp-1", java.util.Arrays.asList((ChatMessageDTO) null));
+        assertFalse(validator.validate(nullEntry).isEmpty());
     }
 
     @Test
@@ -92,5 +95,11 @@ class ChatRateLimitAndValidationTest {
 
         // Different IP is unaffected
         assertEquals("LLM", service.reply(req, "192.0.2.11").getSource());
+
+        // Pruning bounds memory cleanly under >4096 distinct IPs
+        for (int i = 0; i < 4500; i++) {
+            limiter.tryAcquire("198.51." + (i / 256) + "." + (i % 256));
+        }
+        assertTrue(limiter.tryAcquire("203.0.113.1"));
     }
 }

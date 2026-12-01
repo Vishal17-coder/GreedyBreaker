@@ -93,6 +93,7 @@ export function ExplanationPanel({
     try {
       const payload: ChatMessage[] = nextMsgs
         .filter((m) => m.role === 'user')
+        .slice(-10)
         .map((m) => ({ role: 'user', text: m.text }));
       const res = await chatApi.ask(experimentId, payload);
       setMessages([

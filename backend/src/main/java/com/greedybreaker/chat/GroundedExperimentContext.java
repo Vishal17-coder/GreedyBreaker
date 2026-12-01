@@ -64,7 +64,7 @@ public record GroundedExperimentContext(
         sb.append("random_seed=").append(randomSeed).append('\n');
         sb.append("max_candidates=").append(maxCandidates).append('\n');
         sb.append("max_time_ms=").append(maxTimeMs).append('\n');
-        sb.append("search_space=").append(searchSpaceJson != null ? searchSpaceJson : "{}").append('\n');
+        sb.append("search_space=").append(safeLine(searchSpaceJson != null ? searchSpaceJson : "{}")).append('\n');
         if (hasExecution) {
             sb.append("instances_evaluated=").append(instancesEvaluated).append('\n');
             sb.append("space_size=").append(spaceSize).append('\n');

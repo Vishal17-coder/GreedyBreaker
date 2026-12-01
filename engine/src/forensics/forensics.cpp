@@ -45,13 +45,14 @@ void from_json(const nlohmann::json& j, ForensicReport& rep) {
     if (j.contains("instance_data")) rep.instance_data = j.at("instance_data");
     rep.greedy_strategy = j.value("greedy_strategy", "");
     rep.greedy_solution = j.value("greedy_solution", "");
-    rep.greedy_objective = j.value("greedy_objective", 0.0);
+    rep.greedy_objective = core::read_double_or_default(j, "greedy_objective", 0.0);
     rep.optimal_method = j.value("optimal_method", "");
     rep.optimal_solution = j.value("optimal_solution", "");
-    rep.optimal_objective = j.value("optimal_objective", 0.0);
-    rep.absolute_gap = j.value("absolute_gap", 0.0);
-    rep.relative_gap = j.value("relative_gap", 1.0);
-    rep.failure_percent = j.value("failure_percent", 0.0);
+    rep.optimal_objective = core::read_double_or_default(j, "optimal_objective", 0.0);
+    rep.absolute_gap = core::read_double_or_default(j, "absolute_gap", 0.0);
+    rep.relative_gap = core::read_double_or_default(j, "relative_gap", 1.0);
+    rep.failure_percent = j.contains("failure_percent") && j.at("failure_percent").is_number()
+        ? j.at("failure_percent").get<double>() : 0.0;
     if (j.contains("greedy_trace")) rep.greedy_trace = j.at("greedy_trace").get<core::DecisionTrace>();
     rep.divergence_step_index = j.value("divergence_step_index", int64_t{-1});
     rep.critical_greedy_action = j.value("critical_greedy_action", "");

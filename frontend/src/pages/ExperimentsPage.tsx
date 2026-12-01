@@ -80,16 +80,6 @@ export function ExperimentsPage() {
     return () => { cancelled = true; };
   }, [filterStatus, filterProblem, page]);
 
-  if (error) {
-    return (
-      <main id="main-content" className="page-content">
-        <div className="container">
-          <ErrorState message={error} onRetry={() => { setError(''); load(true); }} />
-        </div>
-      </main>
-    );
-  }
-
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const visible = normalizedQuery
     ? experiments.filter(e =>
@@ -138,7 +128,7 @@ export function ExperimentsPage() {
                   id="filter-status"
                   className="select"
                   value={filterStatus}
-                  onChange={e => { setFilterStatus(e.target.value as ExperimentStatus | ''); setPage(0); }}
+                  onChange={e => { setError(''); setFilterStatus(e.target.value as ExperimentStatus | ''); setPage(0); }}
                 >
                   <option value="">All statuses</option>
                   {ALL_STATUSES.map(s => (
@@ -153,7 +143,7 @@ export function ExperimentsPage() {
                   id="filter-problem"
                   className="select"
                   value={filterProblem}
-                  onChange={e => { setFilterProblem(e.target.value as ProblemType | ''); setPage(0); }}
+                  onChange={e => { setError(''); setFilterProblem(e.target.value as ProblemType | ''); setPage(0); }}
                 >
                   <option value="">All problem families</option>
                   {PROBLEM_TYPES.map(p => (
@@ -167,6 +157,7 @@ export function ExperimentsPage() {
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() => {
+                    setError('');
                     setFilterStatus('');
                     setFilterProblem('');
                     setSearchQuery('');
@@ -180,7 +171,9 @@ export function ExperimentsPage() {
           </div>
         </Card>
 
-        {loading ? (
+        {error ? (
+          <ErrorState message={error} onRetry={() => { setError(''); load(true); }} />
+        ) : loading ? (
           <SkeletonCardList count={4} />
         ) : visible.length === 0 ? (
           <EmptyState

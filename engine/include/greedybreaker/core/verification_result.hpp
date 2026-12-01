@@ -29,8 +29,8 @@ struct VerificationResult {
     res.greedy_value = greedy.objective_value;
     res.optimal_value = oracle.optimal_value;
 
-    // Infeasible greedy solution is a FEASIBILITY_FAILURE unless the instance itself has no feasible solution
-    if (!greedy.feasible) {
+    // Guard non-finite greedy/oracle objective values before floating-point comparisons (NaN fails diff > epsilon silently).
+    if (!greedy.feasible || !std::isfinite(greedy.objective_value)) {
         res.status = VerificationStatus::FEASIBILITY_FAILURE;
         const bool oracle_feasible = std::isfinite(oracle.optimal_value);
         res.is_counterexample = oracle.is_exact() && oracle_feasible;
@@ -38,8 +38,15 @@ struct VerificationResult {
         res.relative_gap = oracle_feasible ? std::numeric_limits<double>::infinity() : 1.0;
         res.failure_percent = oracle_feasible ? 100.0 : 0.0;
         res.summary = oracle_feasible
-            ? "Greedy solver failed to produce a feasible solution."
+            ? "Greedy solver failed to produce a finite feasible solution."
             : "Instance has no feasible solution even for the exact oracle.";
+        return res;
+    }
+
+    if (std::isnan(oracle.optimal_value)) {
+        res.status = VerificationStatus::FEASIBILITY_FAILURE;
+        res.is_counterexample = false;
+        res.summary = "Oracle emitted an undefined (NaN) objective value.";
         return res;
     }
 
@@ -52,10 +59,10 @@ struct VerificationResult {
             res.absolute_gap = diff;
             res.relative_gap = (std::abs(oracle.optimal_value) > epsilon)
                 ? (greedy.objective_value / oracle.optimal_value)
-                : 1.0;
+                : std::numeric_limits<double>::infinity();
             res.failure_percent = (std::abs(oracle.optimal_value) > epsilon)
                 ? (diff / std::abs(oracle.optimal_value)) * 100.0
-                : 0.0;
+                : 100.0;
             res.summary = "Greedy produced suboptimal solution (exceeded exact minimum).";
         } else {
             res.status = VerificationStatus::OPTIMAL;
@@ -75,9 +82,9 @@ struct VerificationResult {
             res.relative_gap = (std::abs(greedy.objective_value) > epsilon)
                 ? (oracle.optimal_value / greedy.objective_value)
                 : std::numeric_limits<double>::infinity();
-            res.failure_percent = (std::abs(oracle.optimal_value) > epsilon)
+            res.failure_percent = (std::isfinite(oracle.optimal_value) && std::abs(oracle.optimal_value) > epsilon)
                 ? (diff / std::abs(oracle.optimal_value)) * 100.0
-                : 0.0;
+                : 100.0;
             res.summary = "Greedy produced suboptimal solution (fell short of exact maximum).";
         } else {
             res.status = VerificationStatus::OPTIMAL;

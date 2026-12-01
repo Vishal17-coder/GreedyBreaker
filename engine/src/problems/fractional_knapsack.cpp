@@ -159,8 +159,8 @@ void from_json(const nlohmann::json& j, FractionalKnapsackInstance& inst) {
 }
 
 bool FractionalKnapsackProblem::is_valid_instance(const FractionalKnapsackInstance& inst, std::string* error_msg) noexcept {
-    if (inst.capacity <= 0.0) {
-        if (error_msg) *error_msg = "Capacity must be strictly positive.";
+    if (!std::isfinite(inst.capacity) || inst.capacity <= 0.0) {
+        if (error_msg) *error_msg = "Capacity must be finite and strictly positive.";
         return false;
     }
     if (inst.items.empty()) {
@@ -168,12 +168,12 @@ bool FractionalKnapsackProblem::is_valid_instance(const FractionalKnapsackInstan
         return false;
     }
     for (const auto& itm : inst.items) {
-        if (itm.value <= 0.0) {
-            if (error_msg) *error_msg = "Item values must be strictly positive.";
+        if (!std::isfinite(itm.value) || itm.value <= 0.0) {
+            if (error_msg) *error_msg = "Item values must be finite and strictly positive.";
             return false;
         }
-        if (itm.weight <= 0.0) {
-            if (error_msg) *error_msg = "Item weights must be strictly positive.";
+        if (!std::isfinite(itm.weight) || itm.weight <= 0.0) {
+            if (error_msg) *error_msg = "Item weights must be finite and strictly positive.";
             return false;
         }
     }

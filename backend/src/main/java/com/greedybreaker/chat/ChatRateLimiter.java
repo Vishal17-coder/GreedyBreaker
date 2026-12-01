@@ -4,6 +4,8 @@ import com.greedybreaker.config.ChatProperties;
 import java.time.Clock;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.Iterator;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -37,27 +39,43 @@ public class ChatRateLimiter {
         long cutoff = now - WINDOW_MS;
         int limit = Math.max(1, chatProperties.getRateLimitPerMinute());
 
-        if (buckets.size() > MAX_TRACKED_IPS) {
-            buckets.entrySet().removeIf(e -> {
-                synchronized (e.getValue()) {
-                    while (!e.getValue().isEmpty() && e.getValue().peekFirst() <= cutoff) {
-                        e.getValue().pollFirst();
-                    }
-                    return e.getValue().isEmpty();
-                }
-            });
+        if (buckets.size() >= MAX_TRACKED_IPS && !buckets.containsKey(key)) {
+            pruneBuckets(cutoff);
         }
 
-        Deque<Long> timestamps = buckets.computeIfAbsent(key, k -> new ArrayDeque<>());
-        synchronized (timestamps) {
+        final boolean[] allowed = {false};
+        buckets.compute(key, (k, existing) -> {
+            Deque<Long> timestamps = (existing != null) ? existing : new ArrayDeque<>();
             while (!timestamps.isEmpty() && timestamps.peekFirst() <= cutoff) {
                 timestamps.pollFirst();
             }
-            if (timestamps.size() >= limit) {
-                return false;
+            if (timestamps.size() < limit) {
+                timestamps.addLast(now);
+                allowed[0] = true;
             }
-            timestamps.addLast(now);
-            return true;
+            return timestamps.isEmpty() ? null : timestamps;
+        });
+        return allowed[0];
+    }
+
+    private void pruneBuckets(long cutoff) {
+        for (Iterator<String> it = buckets.keySet().iterator(); it.hasNext();) {
+            String k = it.next();
+            buckets.computeIfPresent(k, (key, timestamps) -> {
+                while (!timestamps.isEmpty() && timestamps.peekFirst() <= cutoff) {
+                    timestamps.pollFirst();
+                }
+                return timestamps.isEmpty() ? null : timestamps;
+            });
+        }
+        // If active unique-IP flood exceeds MAX_TRACKED_IPS, bound memory unconditionally
+        if (buckets.size() >= MAX_TRACKED_IPS) {
+            int excess = buckets.size() - MAX_TRACKED_IPS + 1;
+            for (Iterator<Map.Entry<String, Deque<Long>>> it = buckets.entrySet().iterator(); it.hasNext() && excess > 0;) {
+                it.next();
+                it.remove();
+                excess--;
+            }
         }
     }
 
