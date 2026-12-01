@@ -127,3 +127,156 @@ TEST(LabsTest, ComplexityLabMeasuresDoublingLadderWithValidSlopesAndBounds) {
     EXPECT_NE(bad_huff.exit_code, 0);
     EXPECT_EQ(bad_huff.payload["error_code"], "INVALID_CONFIGURATION");
 }
+
+TEST(LabsTest, ComplexityLabIsSeedDeterministicAndReportsEnvironmentMetadata) {
+    auto r1 = dispatch_command({
+        {"schema_version", "2.0"},
+        {"command", "complexity_lab"},
+        {"problem_type", "knapsack_01"},
+        {"strategy_id", "value_density_descending"},
+        {"sizes", {8, 16, 32, 64}},
+        {"warmup_iterations", 2},
+        {"repeats", 5},
+        {"seed", 123},
+        {"timeout_ms", 10000}
+    });
+    auto r2 = dispatch_command({
+        {"schema_version", "2.0"},
+        {"command", "complexity_lab"},
+        {"problem_type", "knapsack_01"},
+        {"strategy_id", "value_density_descending"},
+        {"sizes", {8, 16, 32, 64}},
+        {"warmup_iterations", 2},
+        {"repeats", 5},
+        {"seed", 123},
+        {"timeout_ms", 10000}
+    });
+    auto sub = dispatch_command({
+        {"schema_version", "2.0"},
+        {"command", "complexity_lab"},
+        {"problem_type", "knapsack_01"},
+        {"strategy_id", "value_density_descending"},
+        {"sizes", {16, 32}},
+        {"warmup_iterations", 2},
+        {"repeats", 5},
+        {"seed", 123},
+        {"timeout_ms", 10000}
+    });
+
+    ASSERT_EQ(r1.exit_code, 0);
+    ASSERT_EQ(r2.exit_code, 0);
+    ASSERT_EQ(sub.exit_code, 0);
+
+    // Deterministic config digest and per-N point seeds
+    EXPECT_EQ(r1.payload["config_digest"], r2.payload["config_digest"]);
+    EXPECT_EQ(r1.payload["config_digest"].get<std::string>().size(), 64u);
+    EXPECT_EQ(r1.payload["points"][1]["point_seed"], r2.payload["points"][1]["point_seed"]);
+    EXPECT_EQ(r1.payload["points"][1]["point_seed"], sub.payload["points"][0]["point_seed"]);
+
+    // Underconstrained 2-point sub-ladder triggers reliability caution
+    EXPECT_TRUE(r1.payload["regression_reliable"].get<bool>());
+    EXPECT_FALSE(sub.payload["regression_reliable"].get<bool>());
+    EXPECT_FALSE(sub.payload["regression_warning"].get<std::string>().empty());
+
+    // Percentile ordering and environment checks
+    const auto& pt = r1.payload["points"][0];
+    EXPECT_LE(pt["greedy_min_ns"].get<double>(), pt["greedy_q1_ns"].get<double>());
+    EXPECT_LE(pt["greedy_q1_ns"].get<double>(), pt["greedy_median_ns"].get<double>());
+    EXPECT_LE(pt["greedy_median_ns"].get<double>(), pt["greedy_q3_ns"].get<double>());
+    EXPECT_LE(pt["greedy_q3_ns"].get<double>(), pt["greedy_max_ns"].get<double>());
+    EXPECT_NEAR(
+        pt["greedy_iqr_ns"].get<double>(),
+        pt["greedy_q3_ns"].get<double>() - pt["greedy_q1_ns"].get<double>(),
+        1e-6
+    );
+    EXPECT_TRUE(pt["oracle_batch_iterations"].is_number_integer());
+    EXPECT_EQ(r1.payload["environment"]["cpp_standard"], "C++20");
+    EXPECT_GE(r1.payload["environment"]["logical_cpus"].get<int>(), 1);
+    EXPECT_GE(r1.payload["methodology_warnings"].size(), 4u);
+    EXPECT_FALSE(r1.payload["theoretical_model"]["is_asymptotic_proof"].get<bool>());
+}
+
+TEST(LabsTest, ComplexityLabRejectsInsufficientSamplesMalformedInputsAndTimeouts) {
+    // 1. Insufficient repetitions (< 3)
+    auto low_rep = dispatch_command({
+        {"schema_version", "2.0"},
+        {"command", "complexity_lab"},
+        {"problem_type", "knapsack_01"},
+        {"sizes", {8, 16, 32, 64}},
+        {"repeats", 2}
+    });
+    EXPECT_NE(low_rep.exit_code, 0);
+    EXPECT_EQ(low_rep.payload["error_code"], "INVALID_CONFIGURATION");
+
+    // 2. Duplicate / non-ascending size progression
+    auto dup_sizes = dispatch_command({
+        {"schema_version", "2.0"},
+        {"command", "complexity_lab"},
+        {"problem_type", "knapsack_01"},
+        {"sizes", {8, 8, 16}}
+    });
+    EXPECT_NE(dup_sizes.exit_code, 0);
+    EXPECT_EQ(dup_sizes.payload["error_code"], "INVALID_CONFIGURATION");
+
+    auto desc_sizes = dispatch_command({
+        {"schema_version", "2.0"},
+        {"command", "complexity_lab"},
+        {"problem_type", "knapsack_01"},
+        {"sizes", {32, 16, 8}}
+    });
+    EXPECT_NE(desc_sizes.exit_code, 0);
+    EXPECT_EQ(desc_sizes.payload["error_code"], "INVALID_CONFIGURATION");
+
+    // 3. Invalid warmup or unsupported strategy
+    auto bad_warmup = dispatch_command({
+        {"schema_version", "2.0"},
+        {"command", "complexity_lab"},
+        {"problem_type", "knapsack_01"},
+        {"warmup_iterations", -1}
+    });
+    EXPECT_NE(bad_warmup.exit_code, 0);
+    EXPECT_EQ(bad_warmup.payload["error_code"], "INVALID_CONFIGURATION");
+
+    auto bad_strat = dispatch_command({
+        {"schema_version", "2.0"},
+        {"command", "complexity_lab"},
+        {"problem_type", "knapsack_01"},
+        {"strategy_id", "unknown_heuristic"}
+    });
+    EXPECT_NE(bad_strat.exit_code, 0);
+    EXPECT_EQ(bad_strat.payload["error_code"], "INVALID_CONFIGURATION");
+
+    // 4. Tight 1 ms timeout on O(3^N) Huffman subset DP triggers deterministic timeout
+    auto timed_out = dispatch_command({
+        {"schema_version", "2.0"},
+        {"command", "complexity_lab"},
+        {"problem_type", "huffman_coding"},
+        {"sizes", {4, 6, 8, 10, 12}},
+        {"warmup_iterations", 5},
+        {"repeats", 20},
+        {"timeout_ms", 1}
+    });
+    EXPECT_NE(timed_out.exit_code, 0);
+    EXPECT_EQ(timed_out.payload["error_code"], "TIMED_OUT");
+    EXPECT_EQ(timed_out.payload["status_code"], 5);
+    EXPECT_TRUE(timed_out.payload["timed_out"].get<bool>());
+
+    // 5. Reject negative unsigned fields and 64-bit->32-bit int wraparound in command router
+    auto wrap_size = dispatch_command({
+        {"schema_version", "2.0"},
+        {"command", "complexity_lab"},
+        {"problem_type", "knapsack_01"},
+        {"sizes", {4294967304LL, 4294967312LL}}
+    });
+    EXPECT_NE(wrap_size.exit_code, 0);
+    EXPECT_EQ(wrap_size.payload["error_code"], "INVALID_CONFIGURATION");
+
+    auto neg_seed = dispatch_command({
+        {"schema_version", "2.0"},
+        {"command", "complexity_lab"},
+        {"problem_type", "knapsack_01"},
+        {"seed", -1}
+    });
+    EXPECT_NE(neg_seed.exit_code, 0);
+    EXPECT_EQ(neg_seed.payload["error_code"], "INVALID_CONFIGURATION");
+}

@@ -73,14 +73,17 @@ class LabControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/labs/complexity returns empirical log-log slopes and doubling metrics")
+    @DisplayName("POST /api/v1/labs/complexity returns empirical slopes, IQR bounds, environment, and reproducible digest")
     void testComplexityLab() {
         String req = """
             {
               "problemType": "knapsack_01",
+              "strategyId": "value_density_descending",
               "sizes": [8, 16, 32, 64],
+              "warmupIterations": 2,
               "repeats": 5,
-              "seed": 42
+              "seed": 42,
+              "timeoutMs": 10000
             }
             """;
         ResponseEntity<JsonNode> resp = restTemplate.postForEntity(
@@ -92,7 +95,56 @@ class LabControllerTest {
         JsonNode body = resp.getBody();
         assertNotNull(body);
         assertEquals(4, body.get("points").size());
+        assertEquals(2, body.get("warmup_iterations").asInt());
+        assertEquals(64, body.get("config_digest").asText().length());
         assertTrue(body.get("empirical_oracle_slope").asDouble() > 0.0);
         assertFalse(body.get("caveat").asText().isBlank());
+        assertTrue(body.get("methodology_warnings").size() >= 4);
+        assertFalse(body.get("theoretical_model").get("is_asymptotic_proof").asBoolean());
+        assertNotNull(body.get("runtime_environment").get("engine").get("compiler"));
+        assertFalse(body.get("runtime_environment").get("backend").get("java_version").asText().isBlank());
+        assertTrue(body.get("runtime_environment").get("backend").get("ipc_roundtrip_ms").asDouble() >= 0.0);
+        JsonNode pt0 = body.get("points").get(0);
+        assertTrue(pt0.get("greedy_q1_ns").asDouble() <= pt0.get("greedy_median_ns").asDouble());
+        assertTrue(pt0.get("greedy_median_ns").asDouble() <= pt0.get("greedy_q3_ns").asDouble());
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/labs/complexity rejects insufficient repeats, malformed sizes, bad strategies, and timeouts")
+    void testComplexityLabRejectsInvalidConfigsAndTimeouts() {
+        // 1. Insufficient samples (< 3 repeats)
+        String lowRepeats = """
+            {"problemType": "knapsack_01", "sizes": [8, 16, 32, 64], "repeats": 2, "seed": 42}
+            """;
+        ResponseEntity<JsonNode> badRep = restTemplate.postForEntity("/api/v1/labs/complexity", jsonEntity(lowRepeats), JsonNode.class);
+        assertEquals(HttpStatus.BAD_REQUEST, badRep.getStatusCode());
+
+        // 2. Non-ascending / duplicate size progression
+        String badProgression = """
+            {"problemType": "knapsack_01", "sizes": [32, 16, 8], "repeats": 5, "seed": 42}
+            """;
+        ResponseEntity<JsonNode> badProgResp = restTemplate.postForEntity("/api/v1/labs/complexity", jsonEntity(badProgression), JsonNode.class);
+        assertEquals(HttpStatus.BAD_REQUEST, badProgResp.getStatusCode());
+
+        // 3. Unsupported strategy ID
+        String badStrategy = """
+            {"problemType": "knapsack_01", "strategyId": "nonexistent_rule", "sizes": [8, 16, 32, 64], "repeats": 5}
+            """;
+        ResponseEntity<JsonNode> badStratResp = restTemplate.postForEntity("/api/v1/labs/complexity", jsonEntity(badStrategy), JsonNode.class);
+        assertEquals(HttpStatus.BAD_REQUEST, badStratResp.getStatusCode());
+
+        // 4. Deterministic 1 ms timeout on O(3^N) Huffman ladder returns 408 Request Timeout
+        String tinyTimeout = """
+            {
+              "problemType": "huffman_coding",
+              "sizes": [4, 6, 8, 10, 12],
+              "warmupIterations": 5,
+              "repeats": 20,
+              "seed": 42,
+              "timeoutMs": 1
+            }
+            """;
+        ResponseEntity<JsonNode> timeoutResp = restTemplate.postForEntity("/api/v1/labs/complexity", jsonEntity(tinyTimeout), JsonNode.class);
+        assertEquals(HttpStatus.REQUEST_TIMEOUT, timeoutResp.getStatusCode());
     }
 }

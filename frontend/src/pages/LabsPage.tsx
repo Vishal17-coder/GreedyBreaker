@@ -37,6 +37,60 @@ const RATIO_STRATEGY_OPTIONS: Record<string, { id: string; label: string }[]> = 
   ],
 };
 
+interface ComplexityProblemSpec {
+  minN: number;
+  maxN: number;
+  defaultSizes: number[];
+  compactSizes: number[];
+  strategies: { id: string; label: string }[];
+}
+
+const COMPLEXITY_SPECS: Record<string, ComplexityProblemSpec> = {
+  knapsack_01: {
+    minN: 4,
+    maxN: 256,
+    defaultSizes: [8, 16, 32, 64, 128, 256],
+    compactSizes: [8, 16, 32, 64],
+    strategies: RATIO_STRATEGY_OPTIONS.knapsack_01,
+  },
+  coin_change: {
+    minN: 2,
+    maxN: 20,
+    defaultSizes: [4, 6, 8, 12, 16, 20],
+    compactSizes: [4, 8, 12, 16],
+    strategies: RATIO_STRATEGY_OPTIONS.coin_change,
+  },
+  activity_selection: {
+    minN: 8,
+    maxN: 1024,
+    defaultSizes: [16, 32, 64, 128, 256, 512],
+    compactSizes: [16, 32, 64, 128],
+    strategies: [
+      { id: 'earliest_finish_time', label: 'earliest_finish_time (optimal)' },
+      { id: 'shortest_interval', label: 'shortest_interval' },
+      { id: 'earliest_start_time', label: 'earliest_start_time' },
+    ],
+  },
+  fractional_knapsack: {
+    minN: 8,
+    maxN: 1024,
+    defaultSizes: [16, 32, 64, 128, 256, 512],
+    compactSizes: [16, 32, 64, 128],
+    strategies: [
+      { id: 'value_density_descending', label: 'value_density_descending (optimal)' },
+      { id: 'max_value_first', label: 'max_value_first' },
+      { id: 'min_weight_first', label: 'min_weight_first' },
+    ],
+  },
+  huffman_coding: {
+    minN: 3,
+    maxN: 12,
+    defaultSizes: [4, 6, 8, 10, 12],
+    compactSizes: [4, 6, 8, 10],
+    strategies: RATIO_STRATEGY_OPTIONS.huffman_coding,
+  },
+};
+
 function formatNs(ns: number): string {
   if (ns >= 1_000_000) return `${(ns / 1_000_000).toFixed(2)} ms`;
   if (ns >= 1_000) return `${(ns / 1_000).toFixed(2)} us`;
@@ -140,22 +194,27 @@ function LogLogScalingSvgChart({ data }: { data: ComplexityLabResponse }) {
   if (pts.length === 0) return null;
 
   const width = 680;
-  const height = 240;
-  const padL = 62;
+  const height = 250;
+  const padL = 64;
   const padR = 24;
-  const padT = 20;
-  const padB = 38;
+  const padT = 22;
+  const padB = 42;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
   const xs = pts.map(p => Math.log2(p.n));
+  const q1G = pts.map(p => Math.log2(Math.max(1, p.greedy_q1_ns ?? Math.max(1, p.greedy_median_ns - p.greedy_iqr_ns * 0.5))));
+  const q3G = pts.map(p => Math.log2(Math.max(1, p.greedy_q3_ns ?? p.greedy_median_ns + p.greedy_iqr_ns * 0.5)));
   const gy = pts.map(p => Math.log2(Math.max(1, p.greedy_median_ns)));
+
+  const q1O = pts.map(p => Math.log2(Math.max(1, p.oracle_q1_ns ?? Math.max(1, p.oracle_median_ns - p.oracle_iqr_ns * 0.5))));
+  const q3O = pts.map(p => Math.log2(Math.max(1, p.oracle_q3_ns ?? p.oracle_median_ns + p.oracle_iqr_ns * 0.5)));
   const oy = pts.map(p => Math.log2(Math.max(1, p.oracle_median_ns)));
 
   const minX = Math.min(...xs);
   const maxX = Math.max(minX + 0.5, ...xs);
-  const minY = Math.min(...gy, ...oy);
-  const maxY = Math.max(minY + 1.0, ...gy, ...oy);
+  const minY = Math.min(...q1G, ...q1O, ...gy, ...oy);
+  const maxY = Math.max(minY + 1.0, ...q3G, ...q3O, ...gy, ...oy);
 
   const mapX = (lx: number) => padL + ((lx - minX) / (maxX - minX)) * plotW;
   const mapY = (ly: number) => padT + plotH - ((ly - minY) / (maxY - minY)) * plotH;
@@ -181,26 +240,48 @@ function LogLogScalingSvgChart({ data }: { data: ComplexityLabResponse }) {
         <path d={greedyPath} fill="none" stroke="var(--color-primary)" strokeWidth="2.5" />
         <path d={oraclePath} fill="none" stroke="var(--color-warn)" strokeWidth="2.5" />
 
-        {pts.map((p, i) => (
-          <g key={p.n}>
-            <circle cx={mapX(xs[i])} cy={mapY(gy[i])} r="4" fill="var(--color-primary)">
-              <title>{`N=${p.n} Greedy median ${formatNs(p.greedy_median_ns)}`}</title>
-            </circle>
-            <circle cx={mapX(xs[i])} cy={mapY(oy[i])} r="4" fill="var(--color-warn)">
-              <title>{`N=${p.n} Oracle median ${formatNs(p.oracle_median_ns)}`}</title>
-            </circle>
-            <text
-              x={mapX(xs[i])}
-              y={height - 14}
-              textAnchor="middle"
-              fontSize="10.5"
-              fill="currentColor"
-              fontFamily="var(--font-mono)"
-            >
-              N={p.n}
-            </text>
-          </g>
-        ))}
+        {pts.map((p, i) => {
+          const cx = mapX(xs[i]);
+          return (
+            <g key={p.n}>
+              {/* Q1-Q3 IQR whiskers (Greedy offset -2px, Oracle offset +2px) */}
+              <line
+                x1={cx - 2}
+                y1={mapY(q3G[i])}
+                x2={cx - 2}
+                y2={mapY(q1G[i])}
+                stroke="var(--color-primary)"
+                strokeWidth="1.5"
+                strokeOpacity="0.65"
+              />
+              <line
+                x1={cx + 2}
+                y1={mapY(q3O[i])}
+                x2={cx + 2}
+                y2={mapY(q1O[i])}
+                stroke="var(--color-warn)"
+                strokeWidth="1.5"
+                strokeOpacity="0.65"
+              />
+              <circle cx={cx} cy={mapY(gy[i])} r="4" fill="var(--color-primary)">
+                <title>{`N=${p.n} Greedy median ${formatNs(p.greedy_median_ns)}, IQR ${formatNs(p.greedy_iqr_ns)}`}</title>
+              </circle>
+              <circle cx={cx} cy={mapY(oy[i])} r="4" fill="var(--color-warn)">
+                <title>{`N=${p.n} Oracle median ${formatNs(p.oracle_median_ns)}, IQR ${formatNs(p.oracle_iqr_ns)}`}</title>
+              </circle>
+              <text
+                x={cx}
+                y={height - 16}
+                textAnchor="middle"
+                fontSize="10.5"
+                fill="currentColor"
+                fontFamily="var(--font-mono)"
+              >
+                N={p.n}
+              </text>
+            </g>
+          );
+        })}
 
         <text x={padL - 8} y={padT + 10} textAnchor="end" fontSize="10.5" fill="currentColor" fontFamily="var(--font-mono)">
           {`2^${maxY.toFixed(1)} ns`}
@@ -208,13 +289,16 @@ function LogLogScalingSvgChart({ data }: { data: ComplexityLabResponse }) {
         <text x={padL - 8} y={padT + plotH} textAnchor="end" fontSize="10.5" fill="currentColor" fontFamily="var(--font-mono)">
           {`2^${minY.toFixed(1)} ns`}
         </text>
+        <text x={width / 2} y={height - 2} textAnchor="middle" fontSize="10" fill="currentColor" fontFamily="var(--font-mono)">
+          Input size N (log2 axis · vertical whiskers show Q1–Q3 IQR)
+        </text>
       </svg>
-      <div className="flex gap-4 text-xs mt-2">
+      <div className="flex flex-wrap gap-4 text-xs mt-2">
         <span className="mono" style={{ color: 'var(--color-primary)' }}>
-          ● Greedy OLS slope = {data.empirical_greedy_slope.toFixed(2)} (R²={data.greedy_r2.toFixed(3)})
+          ● Empirical Greedy OLS fit: N^{data.empirical_greedy_slope.toFixed(2)} (R²={data.greedy_r2.toFixed(3)})
         </span>
         <span className="mono" style={{ color: 'var(--color-warn)' }}>
-          ● Oracle OLS slope = {data.empirical_oracle_slope.toFixed(2)} (R²={data.oracle_r2.toFixed(3)})
+          ● Empirical Oracle OLS fit: N^{data.empirical_oracle_slope.toFixed(2)} (R²={data.oracle_r2.toFixed(3)})
         </span>
       </div>
     </div>
@@ -239,8 +323,12 @@ export function LabsPage() {
 
   // Complexity Lab state
   const [compProblem, setCompProblem] = useState('knapsack_01');
+  const [compStrategy, setCompStrategy] = useState('value_density_descending');
+  const [compSizesInput, setCompSizesInput] = useState('8, 16, 32, 64, 128, 256');
+  const [compWarmup, setCompWarmup] = useState(3);
   const [compRepeats, setCompRepeats] = useState(7);
   const [compSeed, setCompSeed] = useState(42);
+  const [compTimeoutMs, setCompTimeoutMs] = useState(15000);
   const [compLoading, setCompLoading] = useState(false);
   const [compError, setCompError] = useState('');
   const [compResult, setCompResult] = useState<ComplexityLabResponse | null>(null);
@@ -251,6 +339,15 @@ export function LabsPage() {
     setStrategyId(first);
     if (nextProb === 'huffman_coding' && ratioN > 10) setRatioN(6);
     if (nextProb === 'coin_change' && ratioN > 8) setRatioN(4);
+  };
+
+  const handleCompProblemChange = (nextProb: string) => {
+    setCompProblem(nextProb);
+    const spec = COMPLEXITY_SPECS[nextProb];
+    if (spec) {
+      setCompStrategy(spec.strategies[0]?.id ?? 'default');
+      setCompSizesInput(spec.defaultSizes.join(', '));
+    }
   };
 
   const handleRunRatioHunt = async () => {
@@ -312,12 +409,31 @@ export function LabsPage() {
 
   const handleRunComplexity = async () => {
     setCompError('');
+    const parsedSizes = compSizesInput
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
+      .map(Number);
+    if (parsedSizes.length < 2 || parsedSizes.length > 10 || parsedSizes.some(n => !Number.isInteger(n))) {
+      setCompError('Input size ladder must contain 2 to 10 comma-separated integers.');
+      return;
+    }
+    for (let i = 1; i < parsedSizes.length; i += 1) {
+      if (parsedSizes[i] <= parsedSizes[i - 1]) {
+        setCompError('Input size ladder must be strictly ascending without duplicates.');
+        return;
+      }
+    }
     setCompLoading(true);
     try {
       const res = await labsApi.complexityLab({
         problemType: compProblem,
+        strategyId: compStrategy,
+        sizes: parsedSizes,
+        warmupIterations: compWarmup,
         repeats: compRepeats,
         seed: compSeed,
+        timeoutMs: compTimeoutMs,
       });
       setCompResult(res);
     } catch (e) {
@@ -568,8 +684,8 @@ export function LabsPage() {
           <div className="mt-5 flex flex-col gap-5">
             <Card>
               <CardHeader>
-                <h2>Doubling N Empirical Scaling Benchmark</h2>
-                <Badge variant="neutral">Median + IQR</Badge>
+                <h2>Empirical Complexity Benchmarking Workbench</h2>
+                <Badge variant="neutral">Warm-up · Median &amp; IQR</Badge>
               </CardHeader>
               <CardBody>
                 <div className="metric-grid mb-4">
@@ -579,7 +695,7 @@ export function LabsPage() {
                       id="comp-problem"
                       className="form-input"
                       value={compProblem}
-                      onChange={e => setCompProblem(e.target.value)}
+                      onChange={e => handleCompProblemChange(e.target.value)}
                     >
                       <option value="knapsack_01">0/1 Knapsack (Greedy vs 2D DP)</option>
                       <option value="coin_change">Coin Change (Greedy vs DP)</option>
@@ -589,25 +705,93 @@ export function LabsPage() {
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="comp-repeats" className="form-label">Timed Repeats (3-15)</label>
+                    <label htmlFor="comp-strategy" className="form-label">Greedy Strategy</label>
+                    <select
+                      id="comp-strategy"
+                      className="form-input"
+                      value={compStrategy}
+                      onChange={e => setCompStrategy(e.target.value)}
+                    >
+                      {(COMPLEXITY_SPECS[compProblem]?.strategies ?? []).map(s => (
+                        <option key={s.id} value={s.id}>{s.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="comp-warmup" className="form-label">Warm-up Iterations (0-20)</label>
+                    <input
+                      id="comp-warmup"
+                      type="number"
+                      min={0}
+                      max={20}
+                      className="form-input mono"
+                      value={compWarmup}
+                      onChange={e => setCompWarmup(Number(e.target.value))}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="comp-repeats" className="form-label">Timed Repetitions (3-30)</label>
                     <input
                       id="comp-repeats"
                       type="number"
                       min={3}
-                      max={15}
+                      max={30}
                       className="form-input mono"
                       value={compRepeats}
                       onChange={e => setCompRepeats(Number(e.target.value))}
                     />
                   </div>
+                </div>
+
+                <div className="metric-grid mb-4">
                   <div>
-                    <label htmlFor="comp-seed" className="form-label">Seed</label>
+                    <label htmlFor="comp-sizes" className="form-label">
+                      Input Size Progression ({COMPLEXITY_SPECS[compProblem]?.minN ?? 2}–{COMPLEXITY_SPECS[compProblem]?.maxN ?? 1024})
+                    </label>
+                    <input
+                      id="comp-sizes"
+                      type="text"
+                      className="form-input mono"
+                      value={compSizesInput}
+                      onChange={e => setCompSizesInput(e.target.value)}
+                    />
+                    <div className="flex gap-2 mt-2">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setCompSizesInput((COMPLEXITY_SPECS[compProblem]?.defaultSizes ?? []).join(', '))}
+                      >
+                        Default Ladder
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setCompSizesInput((COMPLEXITY_SPECS[compProblem]?.compactSizes ?? []).join(', '))}
+                      >
+                        Compact (4 pts)
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="comp-seed" className="form-label">Deterministic Seed</label>
                     <input
                       id="comp-seed"
                       type="number"
                       className="form-input mono"
                       value={compSeed}
                       onChange={e => setCompSeed(Number(e.target.value))}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="comp-timeout" className="form-label">Timeout Budget (ms, 1-25000)</label>
+                    <input
+                      id="comp-timeout"
+                      type="number"
+                      min={1}
+                      max={25000}
+                      className="form-input mono"
+                      value={compTimeoutMs}
+                      onChange={e => setCompTimeoutMs(Number(e.target.value))}
                     />
                   </div>
                 </div>
@@ -632,27 +816,63 @@ export function LabsPage() {
             {compResult && (
               <>
                 <div className="alert alert-warn" role="note">
-                  <strong>Measurement Caveat:</strong> {compResult.caveat}
+                  <strong>Methodology Scope:</strong> {compResult.caveat}
                 </div>
 
+                {compResult.regression_warning && (
+                  <div className="alert alert-warn" role="note">
+                    <strong>Fit Quality Caution:</strong> {compResult.regression_warning}
+                  </div>
+                )}
+
                 <div className="metric-grid">
-                  <StatTile
-                    label="Empirical Greedy Slope"
-                    value={compResult.empirical_greedy_slope.toFixed(2)}
-                    tone="primary"
-                    note={`R²=${compResult.greedy_r2.toFixed(3)} · ${compResult.theoretical_greedy}`}
-                  />
-                  <StatTile
-                    label="Empirical Oracle Slope"
-                    value={compResult.empirical_oracle_slope.toFixed(2)}
-                    tone="warn"
-                    note={`R²=${compResult.oracle_r2.toFixed(3)} · ${compResult.theoretical_oracle}`}
-                  />
+                  <Card>
+                    <CardHeader>
+                      <h2>Empirical Power-Law Estimate (Observed Finite-N)</h2>
+                      <Badge variant={compResult.regression_reliable === false ? 'warn' : 'primary'}>
+                        {compResult.regression_reliable === false ? 'Low-confidence fit' : 'OLS Log-Log'}
+                      </Badge>
+                    </CardHeader>
+                    <CardBody>
+                      <div className="metric-grid">
+                        <StatTile
+                          label="Empirical Greedy Exponent"
+                          value={`N^${compResult.empirical_greedy_slope.toFixed(2)}`}
+                          tone="primary"
+                          note={`R²=${compResult.greedy_r2.toFixed(3)} · Not an asymptotic proof`}
+                        />
+                        <StatTile
+                          label="Empirical Oracle Exponent"
+                          value={`N^${compResult.empirical_oracle_slope.toFixed(2)}`}
+                          tone="warn"
+                          note={`R²=${compResult.oracle_r2.toFixed(3)} · Finite-N OLS slope`}
+                        />
+                      </div>
+                    </CardBody>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <h2>Theoretical Complexity Bounds (Formal Model)</h2>
+                      <Badge variant="success">Exact Big-O Reference</Badge>
+                    </CardHeader>
+                    <CardBody>
+                      <CodeBlock
+                        label="Asymptotic Theory (Independent of Runtime Timings)"
+                        code={[
+                          `Greedy (${compResult.strategy_id}): ${compResult.theoretical_model?.greedy_big_o ?? compResult.theoretical_greedy}`,
+                          `Oracle (${compResult.oracle_id}): ${compResult.theoretical_model?.oracle_big_o ?? compResult.theoretical_oracle}`,
+                          `Auxiliary scaling: ${compResult.theoretical_model?.auxiliary_scaling_rule ?? compResult.auxiliary_scaling_rule ?? 'Standard input progression'}`,
+                          `Formal proof from timing: false`,
+                        ].join('\n')}
+                      />
+                    </CardBody>
+                  </Card>
                 </div>
 
                 <Card>
                   <CardHeader>
-                    <h2>Log-Log Empirical Scaling Curve (SVG)</h2>
+                    <h2>Log-Log Empirical Scaling Curve (Median ± IQR Whiskers)</h2>
                   </CardHeader>
                   <CardBody>
                     <LogLogScalingSvgChart data={compResult} />
@@ -661,16 +881,21 @@ export function LabsPage() {
 
                 <Card>
                   <CardHeader>
-                    <h2>Measured Ladder Points</h2>
+                    <h2>Measured Ladder Points (Median, Q1–Q3, IQR)</h2>
+                    <Badge variant="neutral">
+                      Warmup={compResult.warmup_iterations ?? 3} · Repeats={compResult.repeats}
+                    </Badge>
                   </CardHeader>
                   <CardBody>
                     <DataTable ariaLabel="Empirical runtime measurements">
                       <thead>
                         <tr>
                           <th>N</th>
-                          <th>Greedy Median (IQR)</th>
+                          <th>Aux Param</th>
+                          <th>Batches (G/O)</th>
+                          <th>Greedy Median &amp; IQR (Q1–Q3)</th>
                           <th>Greedy Doubling Exp</th>
-                          <th>Oracle Median (IQR)</th>
+                          <th>Oracle Median &amp; IQR (Q1–Q3)</th>
                           <th>Oracle Doubling Exp</th>
                         </tr>
                       </thead>
@@ -678,8 +903,19 @@ export function LabsPage() {
                         {compResult.points.map(pt => (
                           <tr key={pt.n}>
                             <td className="mono">{pt.n}</td>
+                            <td className="mono text-xs">{pt.auxiliary_param || '—'}</td>
                             <td className="mono text-xs">
-                              {formatNs(pt.greedy_median_ns)} (±{formatNs(pt.greedy_iqr_ns)})
+                              {pt.batch_iterations}/{pt.oracle_batch_iterations ?? pt.batch_iterations}
+                            </td>
+                            <td className="mono text-xs">
+                              <div>
+                                {formatNs(pt.greedy_median_ns)} (IQR {formatNs(pt.greedy_iqr_ns)})
+                              </div>
+                              {pt.greedy_q1_ns != null && pt.greedy_q3_ns != null && (
+                                <div className="text-tertiary">
+                                  [{formatNs(pt.greedy_q1_ns)} – {formatNs(pt.greedy_q3_ns)}]
+                                </div>
+                              )}
                             </td>
                             <td className="mono text-xs">
                               {pt.greedy_doubling_exponent != null
@@ -687,7 +923,14 @@ export function LabsPage() {
                                 : '—'}
                             </td>
                             <td className="mono text-xs">
-                              {formatNs(pt.oracle_median_ns)} (±{formatNs(pt.oracle_iqr_ns)})
+                              <div>
+                                {formatNs(pt.oracle_median_ns)} (IQR {formatNs(pt.oracle_iqr_ns)})
+                              </div>
+                              {pt.oracle_q1_ns != null && pt.oracle_q3_ns != null && (
+                                <div className="text-tertiary">
+                                  [{formatNs(pt.oracle_q1_ns)} – {formatNs(pt.oracle_q3_ns)}]
+                                </div>
+                              )}
                             </td>
                             <td className="mono text-xs">
                               {pt.oracle_doubling_exponent != null
@@ -698,12 +941,52 @@ export function LabsPage() {
                         ))}
                       </tbody>
                     </DataTable>
-                    <div className="mt-3">
+                  </CardBody>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <h2>Benchmark Environment, Caveats &amp; Reproducibility</h2>
+                    {compResult.config_digest && (
+                      <Badge variant="neutral">
+                        Config {compResult.config_digest.slice(0, 12)}…
+                      </Badge>
+                    )}
+                  </CardHeader>
+                  <CardBody>
+                    {(compResult.runtime_environment || compResult.environment) && (
+                      <div className="metric-grid mb-4">
+                        <CodeBlock
+                          label="C++ Timing Kernel Environment"
+                          code={JSON.stringify(
+                            compResult.runtime_environment?.engine ?? compResult.environment,
+                            null,
+                            2
+                          )}
+                        />
+                        {compResult.runtime_environment?.backend && (
+                          <CodeBlock
+                            label="Spring Boot / JVM Host & IPC Metadata"
+                            code={JSON.stringify(compResult.runtime_environment.backend, null, 2)}
+                          />
+                        )}
+                      </div>
+                    )}
+
+                    {compResult.methodology_warnings && compResult.methodology_warnings.length > 0 && (
+                      <ul className="text-xs text-secondary mb-4" style={{ paddingLeft: 18 }}>
+                        {compResult.methodology_warnings.map((w, idx) => (
+                          <li key={idx} className="mb-1">{w}</li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {compResult.benchmark_config && (
                       <CodeBlock
-                        label="Theoretical Big-O Reference"
-                        code={`Greedy (${compResult.strategy_id}): ${compResult.theoretical_greedy}\nOracle (${compResult.oracle_id}): ${compResult.theoretical_oracle}`}
+                        label={`Reproducible Benchmark Configuration (SHA-256: ${compResult.config_digest ?? 'n/a'})`}
+                        code={JSON.stringify(compResult.benchmark_config, null, 2)}
                       />
-                    </div>
+                    )}
                   </CardBody>
                 </Card>
               </>

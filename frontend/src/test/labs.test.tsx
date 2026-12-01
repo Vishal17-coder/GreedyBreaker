@@ -73,7 +73,7 @@ describe('LabsPage', () => {
     });
   });
 
-  it('runs empirical complexity benchmark and plots log-log scaling curve with caveats', async () => {
+  it('runs empirical complexity benchmark and plots log-log scaling curve with environment & caveats', async () => {
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -82,24 +82,56 @@ describe('LabsPage', () => {
         problem_type: 'knapsack_01',
         strategy_id: 'value_density_descending',
         oracle_id: 'dp_exact',
+        warmup_iterations: 3,
         repeats: 7,
         seed: 42,
+        timeout_ms: 15000,
         empirical_greedy_slope: 1.08,
         greedy_r2: 0.991,
         empirical_oracle_slope: 1.94,
         oracle_r2: 0.998,
+        regression_reliable: false,
+        regression_warning: 'Underconstrained regression: only 2 ladder points were provided.',
         theoretical_greedy: 'O(N log N)',
         theoretical_oracle: 'O(N * W)',
+        auxiliary_scaling_rule: 'W = 12 * N',
+        theoretical_model: {
+          greedy_big_o: 'O(N log N)',
+          oracle_big_o: 'O(N * W)',
+          auxiliary_scaling_rule: 'W = 12 * N',
+          is_asymptotic_proof: false,
+        },
         caveat: 'Empirical log-log OLS slopes reflect container CPU scheduling; NOT a formal asymptotic proof.',
+        methodology_warnings: [
+          'CPU Scheduling & Frequency Scaling: affects finite-N variance.',
+          'Docker Virtualization & JVM Warm-up: container limits add noise.',
+        ],
+        environment: {
+          os: 'Linux',
+          compiler: 'GNU g++ 14.4.0',
+          cpu_model: 'Test CPU',
+          logical_cpus: 8,
+        },
+        runtime_environment: {
+          engine: { os: 'Linux', compiler: 'GNU g++ 14.4.0', cpu_model: 'Test CPU', logical_cpus: 8 },
+          backend: { java_version: '21.0.12.1', ipc_roundtrip_ms: 14.2 },
+        },
+        benchmark_config: { problem_type: 'knapsack_01', sizes: [8, 16], repeats: 7, warmup_iterations: 3, seed: 42 },
+        config_digest: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
         points: [
           {
             n: 8,
             auxiliary_param: 96,
             batch_iterations: 16,
+            oracle_batch_iterations: 4,
             greedy_median_ns: 900,
             greedy_iqr_ns: 40,
+            greedy_q1_ns: 880,
+            greedy_q3_ns: 920,
             oracle_median_ns: 3200,
             oracle_iqr_ns: 120,
+            oracle_q1_ns: 3140,
+            oracle_q3_ns: 3260,
             greedy_doubling_exponent: null,
             oracle_doubling_exponent: null,
           },
@@ -107,10 +139,15 @@ describe('LabsPage', () => {
             n: 16,
             auxiliary_param: 192,
             batch_iterations: 16,
+            oracle_batch_iterations: 4,
             greedy_median_ns: 1900,
             greedy_iqr_ns: 80,
+            greedy_q1_ns: 1860,
+            greedy_q3_ns: 1940,
             oracle_median_ns: 12400,
             oracle_iqr_ns: 400,
+            oracle_q1_ns: 12200,
+            oracle_q3_ns: 12600,
             greedy_doubling_exponent: 1.08,
             oracle_doubling_exponent: 1.95,
           },
@@ -127,7 +164,41 @@ describe('LabsPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('img', { name: /Log-log empirical runtime scaling/i })).toBeInTheDocument();
       expect(screen.getByText(/NOT a formal asymptotic proof/i)).toBeInTheDocument();
+      expect(screen.getByText(/Underconstrained regression/i)).toBeInTheDocument();
+      expect(screen.getByText(/Theoretical Complexity Bounds/i)).toBeInTheDocument();
+      expect(screen.getByText(/Benchmark Environment, Caveats & Reproducibility/i)).toBeInTheDocument();
       expect(screen.getAllByText(/N=16/).length).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  it('rejects non-ascending size progression client-side and surfaces timeout errors', async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 408,
+      json: async () => ({
+        title: 'Request Timeout',
+        status: 408,
+        detail: 'Complexity benchmark timed out after 1 ms',
+      }),
+    });
+    vi.stubGlobal('fetch', mockFetch);
+    renderLabs();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Empirical Complexity Lab/i }));
+    const sizesInput = screen.getByLabelText(/Input Size Progression/i);
+    fireEvent.change(sizesInput, { target: { value: '32, 16' } });
+    fireEvent.click(screen.getByRole('button', { name: /Run Complexity Benchmark/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/strictly ascending without duplicates/i)).toBeInTheDocument();
+    });
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    fireEvent.change(sizesInput, { target: { value: '8, 16, 32, 64' } });
+    fireEvent.click(screen.getByRole('button', { name: /Run Complexity Benchmark/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Complexity benchmark timed out after 1 ms/i)).toBeInTheDocument();
     });
   });
 });

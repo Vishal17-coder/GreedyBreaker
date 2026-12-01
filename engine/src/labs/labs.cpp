@@ -1,5 +1,6 @@
 #include "greedybreaker/labs/labs.hpp"
 
+#include "greedybreaker/core/sha256.hpp"
 #include "greedybreaker/problems/activity_selection.hpp"
 #include "greedybreaker/problems/coin_change.hpp"
 #include "greedybreaker/problems/fractional_knapsack.hpp"
@@ -9,14 +10,126 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <numeric>
 #include <random>
 #include <set>
 #include <sstream>
+#include <thread>
+
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/utsname.h>
+#endif
 
 namespace greedybreaker::labs {
 
 namespace {
+
+uint64_t splitmix64_mix(uint64_t x) {
+    x += 0x9e3779b97f4a7c15ULL;
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+    return x ^ (x >> 31);
+}
+
+uint64_t derive_point_seed(uint64_t base_seed, int n) {
+    return splitmix64_mix(base_seed ^ (static_cast<uint64_t>(n) * 0x9e3779b97f4a7c15ULL));
+}
+
+double percentile_r7(const std::vector<double>& sorted, double p) {
+    if (sorted.empty()) return 0.0;
+    if (sorted.size() == 1) return sorted.front();
+    double h = p * static_cast<double>(sorted.size() - 1);
+    size_t lo = static_cast<size_t>(std::floor(h));
+    size_t hi = static_cast<size_t>(std::ceil(h));
+    double frac = h - static_cast<double>(lo);
+    return sorted[lo] + frac * (sorted[hi] - sorted[lo]);
+}
+
+struct TimingSummary {
+    double min_ns{0.0};
+    double q1_ns{0.0};
+    double median_ns{0.0};
+    double q3_ns{0.0};
+    double max_ns{0.0};
+    double iqr_ns{0.0};
+    bool timed_out{false};
+};
+
+nlohmann::json detect_engine_environment() {
+    nlohmann::json env;
+#if defined(__linux__)
+    env["os"] = "Linux";
+#elif defined(_WIN32)
+    env["os"] = "Windows";
+#elif defined(__APPLE__)
+    env["os"] = "macOS";
+#else
+    env["os"] = "Unknown";
+#endif
+
+#if defined(__unix__) || defined(__APPLE__)
+    struct utsname uts {};
+    if (uname(&uts) == 0) {
+        env["kernel_release"] = std::string(uts.release);
+        env["architecture"] = std::string(uts.machine);
+    } else {
+        env["architecture"] = "unknown";
+    }
+#elif defined(_M_X64) || defined(__x86_64__)
+    env["architecture"] = "x86_64";
+#elif defined(_M_ARM64) || defined(__aarch64__)
+    env["architecture"] = "arm64";
+#else
+    env["architecture"] = "unknown";
+#endif
+
+    std::string cpu_model = "Unavailable";
+#if defined(__linux__)
+    {
+        std::ifstream cpuinfo("/proc/cpuinfo");
+        std::string line;
+        while (std::getline(cpuinfo, line)) {
+            if (line.rfind("model name", 0) == 0) {
+                auto pos = line.find(':');
+                if (pos != std::string::npos) {
+                    cpu_model = line.substr(pos + 1);
+                    auto first = cpu_model.find_first_not_of(" \t");
+                    cpu_model = (first == std::string::npos) ? "Unavailable" : cpu_model.substr(first);
+                    break;
+                }
+            }
+        }
+    }
+    std::error_code fs_ec;
+    env["containerized"] = std::filesystem::exists("/.dockerenv", fs_ec);
+#else
+    env["containerized"] = false;
+#endif
+    env["cpu_model"] = cpu_model;
+    unsigned int hw_threads = std::thread::hardware_concurrency();
+    env["logical_cpus"] = hw_threads > 0 ? static_cast<int>(hw_threads) : 1;
+
+#if defined(__clang__)
+    env["compiler"] = std::string("Clang ") + __clang_version__;
+#elif defined(__GNUC__)
+    env["compiler"] = std::string("GNU g++ ") + __VERSION__;
+#elif defined(_MSC_VER)
+    env["compiler"] = "MSVC " + std::to_string(_MSC_VER);
+#else
+    env["compiler"] = "Unknown C++ compiler";
+#endif
+    env["cpp_standard"] = "C++20";
+#if defined(NDEBUG)
+    env["build_configuration"] = "Release (-O3 -DNDEBUG)";
+#else
+    env["build_configuration"] = "Debug / Unoptimized";
+#endif
+    env["timer_clock"] = "std::chrono::steady_clock";
+    env["anti_optimization_barrier"] = "volatile double accumulator sink across batch iterations";
+    return env;
+}
 
 std::pair<double, double> compute_loglog_ols(
     const std::vector<double>& xs,
@@ -55,21 +168,40 @@ std::pair<double, double> compute_loglog_ols(
 }
 
 template <typename Fn>
-std::pair<double, double> measure_median_and_iqr_ns(int repeats, int batch_iters, Fn&& fn) {
-    // Warmup executions (not measured)
-    for (int w = 0; w < 2; ++w) {
-        fn();
+TimingSummary measure_timing_samples_ns(
+    int warmup_iters,
+    int repeats,
+    int batch_iters,
+    std::chrono::steady_clock::time_point deadline,
+    Fn&& fn)
+{
+    TimingSummary summary;
+    volatile double anti_opt_sink = 0.0;
+
+    for (int w = 0; w < warmup_iters; ++w) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            summary.timed_out = true;
+            return summary;
+        }
+        anti_opt_sink += fn();
     }
 
     std::vector<double> samples;
     samples.reserve(static_cast<size_t>(repeats));
-    volatile double anti_opt_sink = 0.0;
     for (int r = 0; r < repeats; ++r) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            summary.timed_out = true;
+            return summary;
+        }
         auto t0 = std::chrono::steady_clock::now();
         for (int b = 0; b < batch_iters; ++b) {
             anti_opt_sink += fn();
         }
         auto t1 = std::chrono::steady_clock::now();
+        if (t1 >= deadline) {
+            summary.timed_out = true;
+            return summary;
+        }
         double elapsed_ns = static_cast<double>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count()
         );
@@ -79,13 +211,13 @@ std::pair<double, double> measure_median_and_iqr_ns(int repeats, int batch_iters
     (void)anti_opt_sink;
 
     std::sort(samples.begin(), samples.end());
-    size_t mid = samples.size() / 2;
-    double median = (samples.size() % 2 == 1)
-        ? samples[mid]
-        : 0.5 * (samples[mid - 1] + samples[mid]);
-    double q25 = samples[samples.size() / 4];
-    double q75 = samples[(3 * samples.size()) / 4];
-    return {median, std::max(0.0, q75 - q25)};
+    summary.min_ns = samples.front();
+    summary.q1_ns = percentile_r7(samples, 0.25);
+    summary.median_ns = percentile_r7(samples, 0.50);
+    summary.q3_ns = percentile_r7(samples, 0.75);
+    summary.max_ns = samples.back();
+    summary.iqr_ns = std::max(0.0, summary.q3_ns - summary.q1_ns);
+    return summary;
 }
 
 struct EvaluatedCandidate {
@@ -130,10 +262,10 @@ EvaluatedCandidate evaluate_coin_ratio(
     EvaluatedCandidate ev;
     ev.greedy_val = g.objective_value;
     ev.optimal_val = o.optimal_value;
-    if (o.optimal_value > 1e-12 && !g.feasible) {
+    if (std::isfinite(o.optimal_value) && o.optimal_value > 1e-12 && !g.feasible) {
         ev.ratio = 1e6;
         ev.unbounded = true;
-    } else if (o.optimal_value > 1e-12) {
+    } else if (std::isfinite(o.optimal_value) && o.optimal_value > 1e-12) {
         ev.ratio = std::max(1.0, g.objective_value / o.optimal_value);
         ev.gap = std::max(0.0, g.objective_value - o.optimal_value);
     }
@@ -593,54 +725,109 @@ nlohmann::json to_json_result(const RatioHuntResult& r) {
 ComplexityLabResult run_complexity_lab(const ComplexityLabRequest& req) {
     ComplexityLabResult res;
     res.problem_type = req.problem_type;
-    res.repeats = std::clamp(req.repeats, 3, 15);
     res.seed = req.seed;
+
+    if (req.warmup_iterations < 0 || req.warmup_iterations > 20) {
+        res.valid = false;
+        res.error_message = "warmup_iterations must be in [0, 20] (got " + std::to_string(req.warmup_iterations) + ")";
+        return res;
+    }
+    if (req.repeats < 3 || req.repeats > 30) {
+        res.valid = false;
+        res.error_message = "Insufficient or excessive sample repetitions: repeats must be in [3, 30] (got " +
+            std::to_string(req.repeats) + "; at least 3 timed repeats are required for median/IQR)";
+        return res;
+    }
+    if (req.timeout_ms < 1 || req.timeout_ms > 25000) {
+        res.valid = false;
+        res.error_message = "timeout_ms must be in [1, 25000] ms (got " + std::to_string(req.timeout_ms) + ")";
+        return res;
+    }
+    res.warmup_iterations = req.warmup_iterations;
+    res.repeats = req.repeats;
+    res.timeout_ms = req.timeout_ms;
 
     std::vector<int> sizes = req.sizes;
     int min_n = 4;
     int max_n = 256;
     std::string sid = req.strategy_id;
+    auto is_one_of = [](const std::string& val, std::initializer_list<const char*> opts) {
+        for (const char* o : opts) {
+            if (val == o) return true;
+        }
+        return false;
+    };
 
     if (req.problem_type == "coin_change") {
         min_n = 2;
         max_n = 20;
         if (sizes.empty()) sizes = {4, 6, 8, 12, 16, 20};
         res.strategy_id = (sid.empty() || sid == "default") ? "largest_denomination_first" : sid;
+        if (!is_one_of(res.strategy_id, {"largest_denomination_first"})) {
+            res.valid = false;
+            res.error_message = "Unsupported coin_change strategy_id for complexity_lab: " + res.strategy_id;
+            return res;
+        }
         res.oracle_id = "dp_exact";
-        res.theoretical_greedy = "O(N) / O(K) per step, worst-case T iterations";
-        res.theoretical_oracle = "O(K * T) dynamic programming (here T scales linearly with K -> ~O(N^2))";
+        res.theoretical_greedy = "O(N) / O(K) per coin pick (up to T steps)";
+        res.theoretical_oracle = "O(K * T) dynamic programming";
+        res.auxiliary_scaling_rule = "T = max(60, 25 * N), making O(K * T) scale ~ O(N^2) in finite-N runs";
     } else if (req.problem_type == "knapsack_01") {
         min_n = 4;
         max_n = 256;
         if (sizes.empty()) sizes = {8, 16, 32, 64, 128, 256};
         res.strategy_id = (sid.empty() || sid == "default") ? "value_density_descending" : sid;
+        if (!is_one_of(res.strategy_id, {"value_density_descending", "density_or_best_item", "max_value_first", "min_weight_first"})) {
+            res.valid = false;
+            res.error_message = "Unsupported knapsack_01 strategy_id for complexity_lab: " + res.strategy_id;
+            return res;
+        }
         res.oracle_id = "dp_exact";
-        res.theoretical_greedy = "O(N log N) sorting + O(N) pass";
-        res.theoretical_oracle = "O(N * W) 2D DP (with W = 12*N here -> ~O(N^2))";
+        res.theoretical_greedy = "O(N log N) sorting + O(N) scan";
+        res.theoretical_oracle = "O(N * W) 2D dynamic programming";
+        res.auxiliary_scaling_rule = "W = 12 * N, making O(N * W) scale ~ O(N^2) in finite-N runs";
     } else if (req.problem_type == "activity_selection") {
         min_n = 8;
         max_n = 1024;
         if (sizes.empty()) sizes = {16, 32, 64, 128, 256, 512};
         res.strategy_id = (sid.empty() || sid == "default") ? "earliest_finish_time" : sid;
+        if (!is_one_of(res.strategy_id, {"earliest_finish_time", "shortest_interval", "earliest_start_time"})) {
+            res.valid = false;
+            res.error_message = "Unsupported activity_selection strategy_id for complexity_lab: " + res.strategy_id;
+            return res;
+        }
         res.oracle_id = "dp_exact";
         res.theoretical_greedy = "O(N log N)";
-        res.theoretical_oracle = "O(N log N) weighted-precedessor interval DP";
+        res.theoretical_oracle = "O(N log N) weighted-predecessor interval DP";
+        res.auxiliary_scaling_rule = "No auxiliary capacity scaling (schedule window constant [0, 1200])";
     } else if (req.problem_type == "fractional_knapsack") {
         min_n = 8;
         max_n = 1024;
         if (sizes.empty()) sizes = {16, 32, 64, 128, 256, 512};
         res.strategy_id = (sid.empty() || sid == "default") ? "value_density_descending" : sid;
+        if (!is_one_of(res.strategy_id, {"value_density_descending", "max_value_first", "min_weight_first"})) {
+            res.valid = false;
+            res.error_message = "Unsupported fractional_knapsack strategy_id for complexity_lab: " + res.strategy_id;
+            return res;
+        }
         res.oracle_id = "continuous_lp_exact";
         res.theoretical_greedy = "O(N log N)";
         res.theoretical_oracle = "O(N) weighted-median threshold selection";
+        res.auxiliary_scaling_rule = "Capacity W = 10 * N (linear in N)";
     } else if (req.problem_type == "huffman_coding") {
         min_n = 3;
         max_n = 12;
         if (sizes.empty()) sizes = {4, 6, 8, 10, 12};
         res.strategy_id = (sid.empty() || sid == "default") ? "shannon_fano" : sid;
+        if (!is_one_of(res.strategy_id, {"shannon_fano", "standard_huffman"})) {
+            res.valid = false;
+            res.error_message = "Unsupported huffman_coding strategy_id for complexity_lab: " + res.strategy_id;
+            return res;
+        }
         res.oracle_id = "subset_dp_exact";
         res.theoretical_greedy = "O(N log N)";
         res.theoretical_oracle = "O(3^N) bitmask subset DP (N <= 12 benchmark cap)";
+        res.auxiliary_scaling_rule = "Exponential subset DP over 2^N states";
     } else {
         res.valid = false;
         res.error_message = "Unsupported problem_type for complexity_lab: " + req.problem_type;
@@ -653,129 +840,229 @@ ComplexityLabResult run_complexity_lab(const ComplexityLabRequest& req) {
         return res;
     }
 
-    std::sort(sizes.begin(), sizes.end());
-    sizes.erase(std::unique(sizes.begin(), sizes.end()), sizes.end());
-    for (int sz : sizes) {
+    for (size_t i = 0; i < sizes.size(); ++i) {
+        int sz = sizes[i];
         if (sz < min_n || sz > max_n) {
             res.valid = false;
             res.error_message = "For " + req.problem_type + ", each N must be in [" +
                 std::to_string(min_n) + ", " + std::to_string(max_n) + "]";
             return res;
         }
+        if (i > 0 && sz <= sizes[i - 1]) {
+            res.valid = false;
+            res.error_message = "sizes ladder must be strictly ascending without duplicates (failed at index " +
+                std::to_string(i) + ": " + std::to_string(sizes[i - 1]) + " -> " + std::to_string(sz) + ")";
+            return res;
+        }
     }
+    res.sizes = sizes;
+    res.environment = detect_engine_environment();
+    res.benchmark_config = nlohmann::json{
+        {"problem_type", res.problem_type},
+        {"strategy_id", res.strategy_id},
+        {"oracle_id", res.oracle_id},
+        {"sizes", res.sizes},
+        {"warmup_iterations", res.warmup_iterations},
+        {"repeats", res.repeats},
+        {"seed", res.seed},
+        {"timeout_ms", res.timeout_ms}
+    };
+    res.config_digest = core::sha256_hex(core::canonical_json(res.benchmark_config));
+    res.methodology_warnings = {
+        "CPU Scheduling & Frequency Scaling: OS context switches, turbo boost, and background processes affect finite-N timing variance.",
+        "Cache Hierarchy & Memory Layout: Working-set transitions across L1/L2/L3 caches create non-smooth local doubling exponents.",
+        "Container / Virtualization Overhead: Docker cgroup CPU quotas and VM scheduling add timer jitter independent of asymptotic order.",
+        "JVM Warm-Up & IPC Scope: Spring Boot / JVM warm-up and stdin/stdout JSON IPC overhead sit outside the AOT C++ timed kernel.",
+        "Asymptotic Scope: Finite-N log2-log2 OLS slopes measure observed scaling under the active auxiliary rule and are NOT a formal Big-O proof."
+    };
 
-    std::mt19937_64 rng(req.seed);
+    const auto start_tp = std::chrono::steady_clock::now();
+    const auto deadline = start_tp + std::chrono::milliseconds(res.timeout_ms);
+
     std::vector<double> log_n;
     std::vector<double> log_g;
     std::vector<double> log_o;
 
+    auto make_timeout_result = [&](int n_current) {
+        auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - start_tp).count();
+        res.valid = false;
+        res.timed_out = true;
+        res.error_message = "Complexity benchmark timed out after " + std::to_string(elapsed_ms) +
+            " ms (limit timeout_ms=" + std::to_string(res.timeout_ms) + ") at N=" +
+            std::to_string(n_current) + " after completing " + std::to_string(res.points.size()) +
+            "/" + std::to_string(sizes.size()) + " ladder points.";
+        return res;
+    };
+
     for (size_t idx = 0; idx < sizes.size(); ++idx) {
         int n = sizes[idx];
+        if (std::chrono::steady_clock::now() >= deadline) {
+            return make_timeout_result(n);
+        }
+
         ComplexityPoint pt;
         pt.n = n;
+        pt.point_seed = derive_point_seed(req.seed, n);
+        pt.warmup_iterations = res.warmup_iterations;
+        pt.repeats = res.repeats;
+        std::mt19937_64 point_rng(pt.point_seed);
+
+        TimingSummary g_stats;
+        TimingSummary o_stats;
 
         if (req.problem_type == "coin_change") {
             std::set<int64_t> dset{1};
             int64_t cap = std::max<int64_t>(30, 5 * n);
             while (static_cast<int>(dset.size()) < n) {
-                dset.insert(2 + static_cast<int64_t>(rng() % static_cast<uint64_t>(cap)));
+                dset.insert(2 + static_cast<int64_t>(point_rng() % static_cast<uint64_t>(cap)));
             }
             problems::CoinChangeInstance inst;
             inst.denominations.assign(dset.begin(), dset.end());
             inst.target = std::max<int64_t>(60, 25 * n);
             pt.auxiliary_param = inst.target;
             pt.batch_iterations = 24;
+            pt.oracle_batch_iterations = 8;
 
-            auto [g_med, g_iqr] = measure_median_and_iqr_ns(res.repeats, pt.batch_iterations, [&]() {
+            auto check_g = problems::CoinChangeProblem::solve_greedy(inst, res.strategy_id);
+            auto check_o = problems::CoinChangeProblem::solve_exact_dp(inst);
+            if (!check_g.feasible || check_o.confidence != core::OracleConfidence::EXACT) {
+                res.valid = false;
+                res.error_message = "Measurement integrity check failed for coin_change at N=" + std::to_string(n);
+                return res;
+            }
+
+            g_stats = measure_timing_samples_ns(res.warmup_iterations, res.repeats, pt.batch_iterations, deadline, [&]() {
                 return problems::CoinChangeProblem::solve_greedy(inst, res.strategy_id).objective_value;
             });
-            auto [o_med, o_iqr] = measure_median_and_iqr_ns(res.repeats, 8, [&]() {
+            if (g_stats.timed_out) return make_timeout_result(n);
+            o_stats = measure_timing_samples_ns(res.warmup_iterations, res.repeats, pt.oracle_batch_iterations, deadline, [&]() {
                 return problems::CoinChangeProblem::solve_exact_dp(inst).optimal_value;
             });
-            pt.greedy_median_ns = g_med;
-            pt.greedy_iqr_ns = g_iqr;
-            pt.oracle_median_ns = o_med;
-            pt.oracle_iqr_ns = o_iqr;
+            if (o_stats.timed_out) return make_timeout_result(n);
         } else if (req.problem_type == "knapsack_01") {
             problems::Knapsack01Instance inst;
             int64_t W = 12 * n;
             inst.capacity = static_cast<double>(W);
             pt.auxiliary_param = W;
             for (int i = 0; i < n; ++i) {
-                int64_t w = 1 + static_cast<int64_t>(rng() % static_cast<uint64_t>(std::max<int64_t>(5, W / 3)));
-                int64_t v = 1 + static_cast<int64_t>(rng() % 200ULL);
+                int64_t w = 1 + static_cast<int64_t>(point_rng() % static_cast<uint64_t>(std::max<int64_t>(5, W / 3)));
+                int64_t v = 1 + static_cast<int64_t>(point_rng() % 200ULL);
                 inst.items.push_back({i + 1, static_cast<double>(v), static_cast<double>(w)});
             }
             pt.batch_iterations = n <= 64 ? 16 : 4;
-            int o_batch = n <= 64 ? 4 : 1;
+            pt.oracle_batch_iterations = n <= 64 ? 4 : 1;
 
-            auto [g_med, g_iqr] = measure_median_and_iqr_ns(res.repeats, pt.batch_iterations, [&]() {
+            auto check_g = problems::Knapsack01Problem::solve_greedy(inst, res.strategy_id);
+            auto check_o = problems::Knapsack01Problem::solve_exact_dp(inst);
+            if (!check_g.feasible || check_o.confidence != core::OracleConfidence::EXACT) {
+                res.valid = false;
+                res.error_message = "Oracle could not maintain EXACT confidence for knapsack_01 at N=" + std::to_string(n);
+                return res;
+            }
+
+            g_stats = measure_timing_samples_ns(res.warmup_iterations, res.repeats, pt.batch_iterations, deadline, [&]() {
                 return problems::Knapsack01Problem::solve_greedy(inst, res.strategy_id).objective_value;
             });
-            auto [o_med, o_iqr] = measure_median_and_iqr_ns(res.repeats, o_batch, [&]() {
+            if (g_stats.timed_out) return make_timeout_result(n);
+            o_stats = measure_timing_samples_ns(res.warmup_iterations, res.repeats, pt.oracle_batch_iterations, deadline, [&]() {
                 return problems::Knapsack01Problem::solve_exact_dp(inst).optimal_value;
             });
-            pt.greedy_median_ns = g_med;
-            pt.greedy_iqr_ns = g_iqr;
-            pt.oracle_median_ns = o_med;
-            pt.oracle_iqr_ns = o_iqr;
+            if (o_stats.timed_out) return make_timeout_result(n);
         } else if (req.problem_type == "activity_selection") {
             problems::ActivitySelectionInstance inst;
             for (int i = 0; i < n; ++i) {
-                int64_t s = static_cast<int64_t>(rng() % 1000ULL);
-                int64_t d = 1 + static_cast<int64_t>(rng() % 200ULL);
+                int64_t s = static_cast<int64_t>(point_rng() % 1000ULL);
+                int64_t d = 1 + static_cast<int64_t>(point_rng() % 200ULL);
                 inst.activities.push_back({i + 1, s, s + d});
             }
             pt.batch_iterations = n <= 128 ? 16 : 4;
-            auto [g_med, g_iqr] = measure_median_and_iqr_ns(res.repeats, pt.batch_iterations, [&]() {
+            pt.oracle_batch_iterations = pt.batch_iterations;
+
+            auto check_g = problems::ActivitySelectionProblem::solve_greedy(inst, res.strategy_id);
+            auto check_o = problems::ActivitySelectionProblem::solve_exact_dp(inst);
+            if (!check_g.feasible || check_o.confidence != core::OracleConfidence::EXACT) {
+                res.valid = false;
+                res.error_message = "Measurement integrity check failed for activity_selection at N=" + std::to_string(n);
+                return res;
+            }
+
+            g_stats = measure_timing_samples_ns(res.warmup_iterations, res.repeats, pt.batch_iterations, deadline, [&]() {
                 return problems::ActivitySelectionProblem::solve_greedy(inst, res.strategy_id).objective_value;
             });
-            auto [o_med, o_iqr] = measure_median_and_iqr_ns(res.repeats, pt.batch_iterations, [&]() {
+            if (g_stats.timed_out) return make_timeout_result(n);
+            o_stats = measure_timing_samples_ns(res.warmup_iterations, res.repeats, pt.oracle_batch_iterations, deadline, [&]() {
                 return problems::ActivitySelectionProblem::solve_exact_dp(inst).optimal_value;
             });
-            pt.greedy_median_ns = g_med;
-            pt.greedy_iqr_ns = g_iqr;
-            pt.oracle_median_ns = o_med;
-            pt.oracle_iqr_ns = o_iqr;
+            if (o_stats.timed_out) return make_timeout_result(n);
         } else if (req.problem_type == "fractional_knapsack") {
             problems::FractionalKnapsackInstance inst;
             inst.capacity = static_cast<double>(10 * n);
             pt.auxiliary_param = 10 * n;
             for (int i = 0; i < n; ++i) {
-                int64_t w = 1 + static_cast<int64_t>(rng() % 50ULL);
-                int64_t v = 1 + static_cast<int64_t>(rng() % 200ULL);
+                int64_t w = 1 + static_cast<int64_t>(point_rng() % 50ULL);
+                int64_t v = 1 + static_cast<int64_t>(point_rng() % 200ULL);
                 inst.items.push_back({i + 1, static_cast<double>(v), static_cast<double>(w)});
             }
             pt.batch_iterations = n <= 128 ? 16 : 4;
-            auto [g_med, g_iqr] = measure_median_and_iqr_ns(res.repeats, pt.batch_iterations, [&]() {
+            pt.oracle_batch_iterations = pt.batch_iterations;
+
+            auto check_g = problems::FractionalKnapsackProblem::solve_greedy(inst, res.strategy_id);
+            auto check_o = problems::FractionalKnapsackProblem::solve_exact_lp(inst);
+            if (!check_g.feasible || check_o.confidence != core::OracleConfidence::EXACT) {
+                res.valid = false;
+                res.error_message = "Measurement integrity check failed for fractional_knapsack at N=" + std::to_string(n);
+                return res;
+            }
+
+            g_stats = measure_timing_samples_ns(res.warmup_iterations, res.repeats, pt.batch_iterations, deadline, [&]() {
                 return problems::FractionalKnapsackProblem::solve_greedy(inst, res.strategy_id).objective_value;
             });
-            auto [o_med, o_iqr] = measure_median_and_iqr_ns(res.repeats, pt.batch_iterations, [&]() {
+            if (g_stats.timed_out) return make_timeout_result(n);
+            o_stats = measure_timing_samples_ns(res.warmup_iterations, res.repeats, pt.oracle_batch_iterations, deadline, [&]() {
                 return problems::FractionalKnapsackProblem::solve_exact_lp(inst).optimal_value;
             });
-            pt.greedy_median_ns = g_med;
-            pt.greedy_iqr_ns = g_iqr;
-            pt.oracle_median_ns = o_med;
-            pt.oracle_iqr_ns = o_iqr;
+            if (o_stats.timed_out) return make_timeout_result(n);
         } else if (req.problem_type == "huffman_coding") {
             problems::HuffmanCodingInstance inst;
             for (int i = 0; i < n; ++i) {
-                int64_t f = 1 + static_cast<int64_t>(rng() % 200ULL);
+                int64_t f = 1 + static_cast<int64_t>(point_rng() % 200ULL);
                 inst.symbols.push_back({i + 1, "S" + std::to_string(i), f});
             }
             pt.batch_iterations = 24;
-            int o_batch = n <= 8 ? 8 : 1;
-            auto [g_med, g_iqr] = measure_median_and_iqr_ns(res.repeats, pt.batch_iterations, [&]() {
+            pt.oracle_batch_iterations = n <= 8 ? 8 : 1;
+
+            auto check_g = problems::HuffmanCodingProblem::solve_greedy(inst, res.strategy_id);
+            auto check_o = problems::HuffmanCodingProblem::solve_exact_subset_dp(inst);
+            if (!check_g.feasible || check_o.confidence != core::OracleConfidence::EXACT) {
+                res.valid = false;
+                res.error_message = "Measurement integrity check failed for huffman_coding at N=" + std::to_string(n);
+                return res;
+            }
+
+            g_stats = measure_timing_samples_ns(res.warmup_iterations, res.repeats, pt.batch_iterations, deadline, [&]() {
                 return problems::HuffmanCodingProblem::solve_greedy(inst, res.strategy_id).objective_value;
             });
-            auto [o_med, o_iqr] = measure_median_and_iqr_ns(res.repeats, o_batch, [&]() {
+            if (g_stats.timed_out) return make_timeout_result(n);
+            o_stats = measure_timing_samples_ns(res.warmup_iterations, res.repeats, pt.oracle_batch_iterations, deadline, [&]() {
                 return problems::HuffmanCodingProblem::solve_exact_subset_dp(inst).optimal_value;
             });
-            pt.greedy_median_ns = g_med;
-            pt.greedy_iqr_ns = g_iqr;
-            pt.oracle_median_ns = o_med;
-            pt.oracle_iqr_ns = o_iqr;
+            if (o_stats.timed_out) return make_timeout_result(n);
         }
+
+        pt.greedy_median_ns = g_stats.median_ns;
+        pt.greedy_iqr_ns = g_stats.iqr_ns;
+        pt.greedy_q1_ns = g_stats.q1_ns;
+        pt.greedy_q3_ns = g_stats.q3_ns;
+        pt.greedy_min_ns = g_stats.min_ns;
+        pt.greedy_max_ns = g_stats.max_ns;
+
+        pt.oracle_median_ns = o_stats.median_ns;
+        pt.oracle_iqr_ns = o_stats.iqr_ns;
+        pt.oracle_q1_ns = o_stats.q1_ns;
+        pt.oracle_q3_ns = o_stats.q3_ns;
+        pt.oracle_min_ns = o_stats.min_ns;
+        pt.oracle_max_ns = o_stats.max_ns;
 
         if (idx > 0) {
             const auto& prev = res.points.back();
@@ -800,6 +1087,19 @@ ComplexityLabResult run_complexity_lab(const ComplexityLabRequest& req) {
     res.greedy_r2 = g_r2;
     res.empirical_oracle_slope = o_slope;
     res.oracle_r2 = o_r2;
+
+    if (res.points.size() < 4) {
+        res.regression_reliable = false;
+        res.regression_warning = (res.points.size() == 2)
+            ? "Underconstrained regression: only 2 ladder points were provided, so R^2 = 1.000 is mathematically trivial. Supply >= 4 sizes for reliable slope fitting."
+            : "Small ladder sample (" + std::to_string(res.points.size()) + " points < 4 recommended): OLS slope variance is elevated.";
+    } else if (res.greedy_r2 < 0.80 || res.oracle_r2 < 0.80) {
+        res.regression_reliable = false;
+        res.regression_warning = "Low log-log OLS linearity (R^2 < 0.80) detected; finite-N cache/constant-factor regimes or small-T clamping likely dominate over asymptotic slope.";
+    } else {
+        res.regression_reliable = true;
+        res.regression_warning = "";
+    }
     return res;
 }
 
@@ -809,11 +1109,23 @@ nlohmann::json to_json_result(const ComplexityLabResult& r) {
         arr.push_back({
             {"n", pt.n},
             {"auxiliary_param", pt.auxiliary_param},
+            {"point_seed", pt.point_seed},
+            {"warmup_iterations", pt.warmup_iterations},
+            {"repeats", pt.repeats},
             {"batch_iterations", pt.batch_iterations},
+            {"oracle_batch_iterations", pt.oracle_batch_iterations},
             {"greedy_median_ns", pt.greedy_median_ns},
             {"greedy_iqr_ns", pt.greedy_iqr_ns},
+            {"greedy_q1_ns", pt.greedy_q1_ns},
+            {"greedy_q3_ns", pt.greedy_q3_ns},
+            {"greedy_min_ns", pt.greedy_min_ns},
+            {"greedy_max_ns", pt.greedy_max_ns},
             {"oracle_median_ns", pt.oracle_median_ns},
             {"oracle_iqr_ns", pt.oracle_iqr_ns},
+            {"oracle_q1_ns", pt.oracle_q1_ns},
+            {"oracle_q3_ns", pt.oracle_q3_ns},
+            {"oracle_min_ns", pt.oracle_min_ns},
+            {"oracle_max_ns", pt.oracle_max_ns},
             {"greedy_doubling_exponent", pt.greedy_doubling_exponent.has_value()
                 ? nlohmann::json(*pt.greedy_doubling_exponent)
                 : nlohmann::json(nullptr)},
@@ -828,15 +1140,42 @@ nlohmann::json to_json_result(const ComplexityLabResult& r) {
         {"problem_type", r.problem_type},
         {"strategy_id", r.strategy_id},
         {"oracle_id", r.oracle_id},
+        {"sizes", r.sizes},
+        {"warmup_iterations", r.warmup_iterations},
         {"repeats", r.repeats},
         {"seed", r.seed},
+        {"timeout_ms", r.timeout_ms},
         {"empirical_greedy_slope", r.empirical_greedy_slope},
         {"greedy_r2", r.greedy_r2},
         {"empirical_oracle_slope", r.empirical_oracle_slope},
         {"oracle_r2", r.oracle_r2},
+        {"regression_reliable", r.regression_reliable},
+        {"regression_warning", r.regression_warning},
         {"theoretical_greedy", r.theoretical_greedy},
         {"theoretical_oracle", r.theoretical_oracle},
+        {"auxiliary_scaling_rule", r.auxiliary_scaling_rule},
+        {"theoretical_model", {
+            {"greedy_big_o", r.theoretical_greedy},
+            {"oracle_big_o", r.theoretical_oracle},
+            {"auxiliary_scaling_rule", r.auxiliary_scaling_rule},
+            {"is_asymptotic_proof", false}
+        }},
+        {"empirical_model", {
+            {"fit_method", "Ordinary least squares on (log2 N, log2 median_ns)"},
+            {"greedy_exponent", r.empirical_greedy_slope},
+            {"greedy_r2", r.greedy_r2},
+            {"oracle_exponent", r.empirical_oracle_slope},
+            {"oracle_r2", r.oracle_r2},
+            {"points_count", r.points.size()},
+            {"underconstrained", r.points.size() < 4},
+            {"regression_reliable", r.regression_reliable},
+            {"regression_warning", r.regression_warning}
+        }},
         {"caveat", r.caveat},
+        {"methodology_warnings", r.methodology_warnings},
+        {"environment", r.environment},
+        {"benchmark_config", r.benchmark_config},
+        {"config_digest", r.config_digest},
         {"points", arr}
     };
 }
