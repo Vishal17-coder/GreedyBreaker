@@ -368,6 +368,7 @@ export function CashMachineLabPage() {
   const canonicalCount = currencies.filter(c => c.verdict === 'CANONICAL').length;
   const nonCanonicalCount = currencies.filter(c => c.verdict === 'NON_CANONICAL').length;
   const maxExtraObserved = currencies.reduce((acc, c) => Math.max(acc, c.max_extra_coins ?? 0), 0);
+  const pendingVerificationCount = currencies.filter(c => c.needs_verification).length;
 
   const witnessOutcome = useMemo(() => {
     if (!atmResult) return null;
@@ -462,7 +463,13 @@ export function CashMachineLabPage() {
                 <Card>
                   <CardHeader>
                     <h2>Currency Catalog Audit (Kozen-Zaks + Extra-Coin DP)</h2>
-                    <Badge variant="neutral">needs_verification: true on all entries</Badge>
+                    {currencies.length === 0 ? (
+                      <Badge variant="neutral">Awaiting audit</Badge>
+                    ) : pendingVerificationCount === 0 ? (
+                      <Badge variant="success">Verified against central banks</Badge>
+                    ) : (
+                      <Badge variant="warn">{pendingVerificationCount} pending verification</Badge>
+                    )}
                   </CardHeader>
                   <CardBody>
                     <p className="text-secondary text-sm mb-4">
@@ -488,10 +495,30 @@ export function CashMachineLabPage() {
                               </div>
                               <div className="text-xs text-tertiary mt-1">
                                 {cur.source}{' '}
-                                <span className="badge badge-neutral">
-                                  needs_verification: {String(cur.needs_verification)}
+                                <span
+                                  className={`badge ${cur.needs_verification ? 'badge-neutral' : 'badge-success'}`}
+                                >
+                                  {cur.needs_verification
+                                    ? 'needs_verification: true'
+                                    : `verified (${cur.verification_date ?? 'checked'})`}
                                 </span>
+                                {cur.reference_url && cur.reference_url.startsWith('https://') && (
+                                  <>
+                                    {' '}
+                                    <a
+                                      href={cur.reference_url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="underline"
+                                    >
+                                      Source
+                                    </a>
+                                  </>
+                                )}
                               </div>
+                              {cur.exclusions && (
+                                <div className="text-xs text-tertiary mt-1">{cur.exclusions}</div>
+                              )}
                             </td>
                             <td className="mono text-xs">{cur.denominations.join(', ')}</td>
                             <td>

@@ -30,15 +30,19 @@ describe('CashMachineLabPage', () => {
           json: async () => ({
             schema_version: '2.0',
             audited_count: 2,
-            verification_notice: 'All reference denomination tables carry needs_verification=true pending independent central-bank check.',
+            verification_notice: 'All reference denomination records are verified against central-bank, mint, and archival/literature references.',
             currencies: [
               {
                 code: 'INR',
                 name: 'Indian Rupee (Base 1 INR Units)',
                 category: 'modern_fiat',
                 minor_unit: 'rupee',
-                source: 'RBI reference; requires manual verification',
-                needs_verification: true,
+                source: 'Reserve Bank of India active whole-rupee coins and notes',
+                source_name: 'Reserve Bank of India',
+                reference_url: 'https://www.rbi.org.in/commonman/English/scripts/FAQs.aspx?Id=3158',
+                verification_date: '2026-11-30',
+                exclusions: '50 paise excluded as fractional minor unit under 1 INR scaling; INR 2000 withdrawn May 2023.',
+                needs_verification: false,
                 denominations: [1, 2, 5, 10, 20, 50, 100, 200, 500],
                 verdict: 'CANONICAL',
                 kozen_zaks_bound: 700,
@@ -62,8 +66,12 @@ describe('CashMachineLabPage', () => {
                 name: 'Synthetic Textbook Counterexample {1, 3, 4}',
                 category: 'synthetic',
                 minor_unit: 'abstract unit',
-                source: 'Kozen-Zaks (1994) benchmark',
-                needs_verification: true,
+                source: 'Synthetic Kozen-Zaks (1994) benchmark',
+                source_name: 'Kozen & Zaks (1994)',
+                reference_url: 'https://www.cs.cornell.edu/~kozen/Papers/change.pdf',
+                verification_date: '2026-11-30',
+                exclusions: 'Synthetic non-monetary counterexample.',
+                needs_verification: false,
                 denominations: [1, 3, 4],
                 verdict: 'NON_CANONICAL',
                 kozen_zaks_bound: 7,
@@ -111,7 +119,8 @@ describe('CashMachineLabPage', () => {
       expect(screen.getByText(/INR — Indian Rupee/i)).toBeInTheDocument();
       expect(screen.getByText(/SYNTH_134/i)).toBeInTheDocument();
     });
-    expect(screen.getAllByText(/needs_verification: true/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/Verified against central banks/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/verified \(2026-11-30\)/i).length).toBeGreaterThanOrEqual(2);
 
     fireEvent.click(screen.getByRole('button', { name: /Repair System/i }));
 

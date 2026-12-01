@@ -45,7 +45,11 @@ public class AtmAndCurrencyController {
         var entries = catalogService.getCurrencies();
         ArrayNode audited = objectMapper.createArrayNode();
 
+        long unverifiedCount = 0;
         for (var entry : entries) {
+            if (entry.needs_verification()) {
+                unverifiedCount++;
+            }
             Map<String, Object> cmd = new LinkedHashMap<>();
             cmd.put("schema_version", "2.0");
             cmd.put("command", "coin_audit");
@@ -58,6 +62,18 @@ public class AtmAndCurrencyController {
             merged.put("category", entry.category());
             merged.put("minor_unit", entry.minor_unit());
             merged.put("source", entry.source());
+            if (entry.source_name() != null) {
+                merged.put("source_name", entry.source_name());
+            }
+            if (entry.reference_url() != null) {
+                merged.put("reference_url", entry.reference_url());
+            }
+            if (entry.verification_date() != null) {
+                merged.put("verification_date", entry.verification_date());
+            }
+            if (entry.exclusions() != null) {
+                merged.put("exclusions", entry.exclusions());
+            }
             merged.put("needs_verification", entry.needs_verification());
             if (engineResult.isObject()) {
                 ObjectNode engObj = (ObjectNode) engineResult;
@@ -71,7 +87,9 @@ public class AtmAndCurrencyController {
         response.put("audited_count", entries.size());
         response.put(
             "verification_notice",
-            "All reference denomination tables carry needs_verification=true pending independent central-bank check."
+            unverifiedCount == 0
+                ? "All reference denomination records are verified against central-bank, mint, and archival/literature references (see per-entry verification_date and exclusions)."
+                : unverifiedCount + " of " + entries.size() + " reference denomination tables still carry needs_verification=true pending authoritative check."
         );
         response.set("currencies", audited);
         return ResponseEntity.ok(response);

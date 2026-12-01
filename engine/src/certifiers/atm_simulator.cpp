@@ -149,6 +149,11 @@ CoinRepairResult repair_coin_system(const std::vector<int64_t>& denominations) {
         return out;
     }
 
+    if (base.denominations.size() >= 25U) { // coin_certifier::kMaxCoinSystemSize = 25
+        out.status = "NO_SINGLE_REPAIR_IN_RANGE";
+        return out;
+    }
+
     std::unordered_set<int64_t> present(base.denominations.begin(), base.denominations.end());
     int64_t max_c = base.denominations.back();
     int64_t prev_c = base.denominations.size() >= 2 ? base.denominations[base.denominations.size() - 2] : 1;

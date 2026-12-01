@@ -28,6 +28,7 @@ public class AtmAuditRequest {
     @Max(50000)
     private long step = 100;
 
+    @Min(value = 0, message = "seed must be non-negative")
     private long seed = 42;
 
     @Min(0)

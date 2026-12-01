@@ -123,3 +123,47 @@ TEST(AtmCurrencyTest, AtmBoundsValidationRejectsExcessiveGridOrCounts) {
     });
     EXPECT_NE(bad_stock.exit_code, 0);
 }
+
+TEST(AtmCurrencyTest, VerifiedWorldCurrenciesAndScalingVariantsAuditViaRouter) {
+    struct Case {
+        std::vector<int64_t> denoms;
+        std::string expected_verdict;
+        int64_t expected_bound;
+        int64_t expected_cx;
+    };
+
+    const std::vector<Case> cases = {
+        // USD with $2 Federal Reserve note (200c) included
+        {{1, 5, 10, 25, 50, 100, 200, 500, 1000, 2000, 5000, 10000}, "CANONICAL", 15000, -1},
+        // EUR active Europa series + 8 coins, and with legal-tender EUR 500 (50000c)
+        {{1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000}, "CANONICAL", 70000, -1},
+        // INR active whole-rupee and 50-paise GCD-scaled legal-tender variant (1 unit = 0.50 INR)
+        {{1, 2, 5, 10, 20, 50, 100, 200, 500}, "CANONICAL", 700, -1},
+        {{1, 2, 4, 10, 20, 40, 100, 200, 400, 1000}, "CANONICAL", 1400, -1},
+        // GBP (BoE polymer + Royal Mint coins) and with Scottish/NI GBP 100 (10000p)
+        {{1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000}, "CANONICAL", 7000, -1},
+        {{1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000}, "CANONICAL", 15000, -1},
+        // JPY with valid 2,000-yen note listed on BOJ Notes Currently Issued
+        {{1, 5, 10, 50, 100, 500, 1000, 2000, 5000, 10000}, "CANONICAL", 15000, -1},
+        // Pre-1971 GBP halfpenny-scaled (1 unit = 0.5d -> 48d = 96) & without commemorative 60d crown
+        {{1, 2, 6, 12, 24, 48, 60, 120}, "NON_CANONICAL", 180, 96},
+        {{1, 3, 6, 12, 24, 30}, "NON_CANONICAL", 54, 48},
+    };
+
+    for (const auto& c : cases) {
+        auto resp = dispatch_command({
+            {"schema_version", "2.0"},
+            {"command", "coin_audit"},
+            {"denominations", c.denoms}
+        });
+        ASSERT_EQ(resp.exit_code, 0);
+        EXPECT_EQ(resp.payload["verdict"], c.expected_verdict);
+        EXPECT_EQ(resp.payload["kozen_zaks_bound"], c.expected_bound);
+        if (c.expected_cx < 0) {
+            EXPECT_TRUE(resp.payload["smallest_counterexample"].is_null());
+            EXPECT_EQ(resp.payload["max_extra_coins"], 0);
+        } else {
+            EXPECT_EQ(resp.payload["smallest_counterexample"], c.expected_cx);
+        }
+    }
+}

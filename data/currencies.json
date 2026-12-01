@@ -4,27 +4,39 @@
     "name": "United States Dollar (Cents)",
     "category": "modern_fiat",
     "minor_unit": "cent (1 USD = 100 cents)",
-    "denominations": [1, 5, 10, 25, 50, 100, 500, 1000, 2000, 5000, 10000],
-    "source": "US Mint & Federal Reserve circulating coin/note denominations in cents; requires manual verification",
-    "needs_verification": true
+    "denominations": [1, 5, 10, 25, 50, 100, 200, 500, 1000, 2000, 5000, 10000],
+    "source": "Board of Governors of the Federal Reserve System / U.S. Currency Education Program (7 notes: $1, $2, $5, $10, $20, $50, $100) and United States Mint circulating/legal-tender coin denominations (1c, 5c, 10c, 25c, 50c, $1)",
+    "source_name": "Board of Governors of the Federal Reserve System; U.S. Currency Education Program; United States Mint",
+    "reference_url": "https://www.uscurrency.gov/denominations",
+    "verification_date": "2026-11-30",
+    "exclusions": "Excludes high-denomination $500, $1,000, $5,000, and $10,000 Federal Reserve notes (last printed 1945; discontinued July 14, 1969, though remaining legal tender) and $100,000 interbank gold certificates, plus non-circulating bullion/commemorative coins ($5-$100). Retains 1 cent (existing circulating pennies remain legal tender; general-circulation striking ceased November 12, 2025, with collector sets continuing and Common Cents Act cash-rounding framework enacted November 2026, while 1c ensures complete positive-cent integer representability). 50c half dollars and $1 coins are also minted primarily for collectors/direct sales while remaining legal tender.",
+    "needs_verification": false
   },
   {
     "code": "EUR",
     "name": "Euro (Euro Cents)",
     "category": "modern_fiat",
-    "minor_unit": "euro cent (1 EUR = 100 cents)",
+    "minor_unit": "euro cent (1 EUR = 100 euro cents)",
     "denominations": [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000],
-    "source": "European Central Bank circulating euro coins and banknotes in cents; requires manual verification",
-    "needs_verification": true
+    "source": "European Central Bank circulating euro coins (1c, 2c, 5c, 10c, 20c, 50c, EUR 1, EUR 2) and active Europa series banknotes (EUR 5, 10, 20, 50, 100, 200) in cents",
+    "source_name": "European Central Bank",
+    "reference_url": "https://www.ecb.europa.eu/euro/coins/common/html/index.en.html",
+    "verification_date": "2026-11-30",
+    "exclusions": "Excludes the EUR 500 banknote (50,000 cents): production permanently stopped per ECB Governing Council decision of May 4, 2016 and issuance ended April 27, 2019 (First Series EUR 500 notes remain legal tender and exchangeable indefinitely; separately verified CANONICAL up to bound 70,000 in C++ certifier). Excludes non-circulating national collector coins (valid legal tender only in issuing member state). EUR 2 commemorative coins share the 200-cent circulating denomination. Select euro-area states practice 5-cent retail cash rounding ([1, 2, 4, 10, ..., 4000] in 5c units, also verified CANONICAL), while 1c and 2c remain euro-area legal tender.",
+    "needs_verification": false
   },
   {
     "code": "INR",
     "name": "Indian Rupee (Base 1 INR Units)",
     "category": "modern_fiat",
-    "minor_unit": "rupee (1 INR base; sub-rupee paise coins withdrawn from general circulation)",
+    "minor_unit": "rupee (1 INR base; whole-rupee circulating cash unit)",
     "denominations": [1, 2, 5, 10, 20, 50, 100, 200, 500],
-    "source": "Reserve Bank of India circulating rupee coin/banknote denominations (post-2000-withdrawal); requires manual verification",
-    "needs_verification": true
+    "source": "Reserve Bank of India active whole-rupee coins (INR 1, 2, 5, 10, 20) and Mahatma Gandhi (New) Series / GoI INR 1 and legacy INR 2, 5 legal-tender banknotes",
+    "source_name": "Reserve Bank of India",
+    "reference_url": "https://www.rbi.org.in/commonman/English/scripts/FAQs.aspx?Id=3158",
+    "verification_date": "2026-11-30",
+    "exclusions": "Excludes 50 paise (0.50 INR) small coins: under The Coinage Act, 2011 and RBI FAQ Id=3158, 50 paise coins are NOT withdrawn and remain statutory legal tender for sums up to INR 10 (listed under Small Coins in RBI Nov 20, 2026 circulation data), omitted here solely because 1 INR is used as the integer retail cash unit (when scaled at 1 unit = 50 paise -> [1, 2, 4, 10, 20, 40, 100, 200, 400, 1000], the C++ certifier likewise proves CANONICAL up to bound 1,400; raw paise [50, 100, ...] fails c_1 = 1 precondition). Coins of 25 paise and below were withdrawn and ceased legal tender June 30, 2011. Excludes INR 2000 banknotes (withdrawn from circulation May 19, 2023 under RBI Clean Note Policy RBI/2023-24/32 while remaining legal tender; also CANONICAL if included) and pre-Nov-2016 demonetized INR 500/INR 1000 series plus non-circulating commemorative coins.",
+    "needs_verification": false
   },
   {
     "code": "GBP",
@@ -32,34 +44,50 @@
     "category": "modern_fiat",
     "minor_unit": "penny (1 GBP = 100 pence)",
     "denominations": [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000],
-    "source": "Royal Mint & Bank of England circulating decimal pence/pound denominations; requires manual verification",
-    "needs_verification": true
+    "source": "The Royal Mint circulating decimal coins (1p, 2p, 5p, 10p, 20p, 50p, GBP 1, GBP 2) and Bank of England current polymer banknotes (GBP 5, 10, 20, 50) in pence",
+    "source_name": "Bank of England; The Royal Mint",
+    "reference_url": "https://www.bankofengland.co.uk/banknotes/current-banknotes",
+    "verification_date": "2026-11-30",
+    "exclusions": "Excludes non-circulating commemorative coins issued as souvenirs/collectibles (modern GBP 5 crowns, GBP 20, GBP 50, GBP 100 coins, and Maundy coins), withdrawn decimal halfpenny (1/2p, demonetized Dec 1984), former round GBP 1 and larger pre-1990s 5p/10p/50p coins, and withdrawn Bank of England paper notes (paper GBP 20/50 ceased legal tender September 30, 2022, exchangeable indefinitely at BoE). Excludes GBP 100 (10,000p) banknotes issued regionally by authorized Scottish and Northern Ireland commercial banks (not issued by Bank of England; verified CANONICAL up to bound 15,000 if included).",
+    "needs_verification": false
   },
   {
     "code": "JPY",
     "name": "Japanese Yen",
     "category": "modern_fiat",
-    "minor_unit": "yen (no circulating fractional subunit)",
-    "denominations": [1, 5, 10, 50, 100, 500, 1000, 5000, 10000],
-    "source": "Bank of Japan / Japan Mint common circulating coins and banknotes (1, 5, 10, 50, 100, 500, 1000, 5000, 10000 yen); requires manual verification",
-    "needs_verification": true
+    "minor_unit": "yen (1 JPY = 1 unit; fractional sen/rin abolished end of 1953)",
+    "denominations": [1, 5, 10, 50, 100, 500, 1000, 2000, 5000, 10000],
+    "source": "Japan Mint regular circulating coins (1, 5, 10, 50, 100, 500 yen) and Bank of Japan valid currently listed banknotes (1,000, 2,000, 5,000, 10,000 yen)",
+    "source_name": "Bank of Japan; Japan Mint",
+    "reference_url": "https://www.boj.or.jp/en/note_tfjgs/note/valid/issue.htm",
+    "verification_date": "2026-11-30",
+    "exclusions": "Includes the 2,000 yen Series D banknote (issued July 19, 2000), which Bank of Japan explicitly lists under Notes Currently Issued as valid legal tender even though new printing has been suspended due to low demand and Series F (July 3, 2024) refreshed only 1,000, 5,000, and 10,000 yen (both with and without 2,000 yen are verified CANONICAL up to bound 15,000). Excludes non-circulating Japan Mint commemorative coins (1,000 to 100,000 yen), historical fractional sen (1/100 yen) and rin (1/1000 yen) units abolished end of 1953, and older legacy BOJ banknotes below 1,000 yen (1 to 500 yen) no longer issued.",
+    "needs_verification": false
   },
   {
     "code": "GBP_PRE_1971",
     "name": "Pre-Decimal British Coinage (Historical Old Pence)",
     "category": "historical",
-    "minor_unit": "old penny (1d; 1 shilling = 12d, florin = 24d, half-crown = 30d, crown = 60d)",
+    "minor_unit": "old penny (1d; 1 shilling = 12d, florin = 24d, half-crown = 30d, crown = 60d; GBP 1 = 240d)",
     "denominations": [1, 3, 6, 12, 24, 30, 60],
-    "source": "Pre-1971 UK sterling coinage cited in Shallit (2003); historically non-canonical at 48d; requires manual verification",
-    "needs_verification": true
+    "source": "Historical UK pre-decimal integer-penny coin denominations (Aug-Dec 1969 window / Pearson 2005 algorithmic benchmark); non-canonical at 48d",
+    "source_name": "The Royal Mint Museum; Pearson (2005) Operations Research Letters",
+    "reference_url": "https://www.royalmintmuseum.org.uk/journal/curators-corner/halfpenny-and-farthing/",
+    "verification_date": "2026-11-30",
+    "exclusions": "Historical currency discontinued around Decimal Day (15 February 1971). Excludes sub-penny fractional coins: farthing (1/4d, demonetized end of 1960) and halfpenny (1/2d, ceased legal tender July 31, 1969; including 1/2d under half-penny scaling [1, 2, 6, 12, 24, 48, 60, 120] shifts 48d counterexample to 96 units, still NON_CANONICAL). Crown (60d) was predominantly commemorative in 20th-century practice (omitting it leaves [1, 3, 6, 12, 24, 30], also NON_CANONICAL at 48d). Half-crown (30d) was demonetized January 1, 1970, placing [1, 3, 6, 12, 24, 30, 60] specifically in Aug-Dec 1969. Pre-decimal notes (10s = 120d, GBP 1 = 240d, GBP 5 = 1200d) are also excluded (still NON_CANONICAL at 48d). Corrected earlier misattribution from Shallit (2003) to Pearson (2005, DOI: 10.1016/j.orl.2004.06.001).",
+    "needs_verification": false
   },
   {
     "code": "SYNTH_134",
     "name": "Synthetic Textbook Counterexample {1, 3, 4}",
     "category": "synthetic",
-    "minor_unit": "abstract unit",
+    "minor_unit": "abstract unit (synthetic non-monetary textbook counterexample)",
     "denominations": [1, 3, 4],
-    "source": "Standard Kozen-Zaks (1994) minimal 3-coin non-canonical counterexample (target 6); synthetic benchmark",
-    "needs_verification": true
+    "source": "Synthetic textbook non-canonical counterexample (not real-world currency); fails greedy at 6 (4+1+1 vs 3+3) under Kozen-Zaks (1994) Theorem",
+    "source_name": "Algorithmic Literature Benchmark (Kozen & Zaks, 1994, Theoretical Computer Science 123(2))",
+    "reference_url": "https://www.cs.cornell.edu/~kozen/Papers/change.pdf",
+    "verification_date": "2026-11-30",
+    "exclusions": "Synthetic abstract mathematical coin set excluded from real-world monetary scope; only [1, 3, 4] is included to exhibit the smallest 3-coin counterexample (target 6) consistent with Kozen & Zaks (1994) strict bound c_3 + 1 < x* < c_{n-1} + c_n (5 < 6 < 7).",
+    "needs_verification": false
   }
 ]

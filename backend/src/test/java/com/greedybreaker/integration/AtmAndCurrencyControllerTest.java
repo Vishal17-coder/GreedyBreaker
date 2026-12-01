@@ -39,18 +39,35 @@ class AtmAndCurrencyControllerTest {
 
         Map<String, JsonNode> byCode = new HashMap<>();
         for (JsonNode entry : body.get("currencies")) {
-            assertTrue(entry.get("needs_verification").asBoolean());
             assertFalse(entry.get("source").asText().isBlank());
+            assertFalse(entry.get("source_name").asText().isBlank());
+            assertTrue(entry.get("reference_url").asText().startsWith("https://"));
+            assertTrue(entry.get("verification_date").asText().matches("\\d{4}-\\d{2}-\\d{2}"));
+            assertFalse(entry.get("exclusions").asText().isBlank());
+            assertFalse(entry.get("needs_verification").asBoolean());
+
+            JsonNode denoms = entry.get("denominations");
+            assertTrue(denoms.isArray() && denoms.size() >= 3);
+            assertEquals(1L, denoms.get(0).asLong(), "Integer basis must start at 1 for Kozen-Zaks certifier");
+            for (int i = 1; i < denoms.size(); i++) {
+                assertTrue(denoms.get(i).asLong() > denoms.get(i - 1).asLong(), "Denominations must be strictly ascending");
+            }
             byCode.put(entry.get("code").asText(), entry);
         }
 
         assertEquals("CANONICAL", byCode.get("USD").get("verdict").asText());
+        assertEquals(12, byCode.get("USD").get("denominations").size());
+        assertEquals(200L, byCode.get("USD").get("denominations").get(6).asLong());
         assertEquals("CANONICAL", byCode.get("EUR").get("verdict").asText());
         assertEquals("CANONICAL", byCode.get("INR").get("verdict").asText());
         assertEquals("CANONICAL", byCode.get("GBP").get("verdict").asText());
         assertEquals("CANONICAL", byCode.get("JPY").get("verdict").asText());
+        assertEquals(10, byCode.get("JPY").get("denominations").size());
+        assertEquals(2000L, byCode.get("JPY").get("denominations").get(7).asLong());
+        assertEquals("historical", byCode.get("GBP_PRE_1971").get("category").asText());
         assertEquals("NON_CANONICAL", byCode.get("GBP_PRE_1971").get("verdict").asText());
         assertEquals(48, byCode.get("GBP_PRE_1971").get("smallest_counterexample").asInt());
+        assertEquals("synthetic", byCode.get("SYNTH_134").get("category").asText());
         assertEquals("NON_CANONICAL", byCode.get("SYNTH_134").get("verdict").asText());
         assertEquals(6, byCode.get("SYNTH_134").get("smallest_counterexample").asInt());
     }
