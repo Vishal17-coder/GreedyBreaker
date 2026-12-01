@@ -19,6 +19,7 @@ include(FetchContent)
 FetchContent_Declare(
     nlohmann_json
     URL https://github.com/nlohmann/json/archive/refs/tags/v3.11.3.zip
+    URL_HASH SHA256=04022b05d806eb5ff73023c280b68697d12b93e1b7267a0b22a1a39ec7578069
 )
 FetchContent_MakeAvailable(nlohmann_json)
 
@@ -29,6 +30,7 @@ include_directories(
 
 # Core Static Library
 add_library(greedybreaker_core STATIC
+    src/core/sha256.cpp
     src/core/types.cpp
     src/core/verification_result.cpp
     src/problems/coin_change.cpp
@@ -36,11 +38,18 @@ add_library(greedybreaker_core STATIC
     src/problems/activity_selection.cpp
     src/problems/fractional_knapsack.cpp
     src/problems/huffman_coding.cpp
+    src/problems/set_cover.cpp
+    src/problems/bin_packing.cpp
     src/search/search_space.cpp
     src/search/search_config.cpp
     src/search/search_engine.cpp
     src/minimization/minimizer.cpp
     src/forensics/forensics.cpp
+    src/certifiers/coin_certifier.cpp
+    src/certifiers/matroid_certifier.cpp
+    src/certifiers/atm_simulator.cpp
+    src/labs/labs.cpp
+    src/cli/command_router.cpp
 )
 
 target_include_directories(greedybreaker_core PUBLIC
@@ -61,13 +70,17 @@ target_link_libraries(greedybreaker_cli PRIVATE
 )
 
 if(WIN32)
+    # Optional Windows-only best-effort developer code-signing hook (ignored on Linux/macOS and CI)
     add_custom_command(
         TARGET greedybreaker_cli POST_BUILD
         COMMAND powershell -ExecutionPolicy Bypass -File "${CMAKE_CURRENT_SOURCE_DIR}/scripts/sign_binary.ps1" "$<TARGET_FILE:greedybreaker_cli>"
-        COMMENT "Signing greedybreaker_cli with local certificate for Smart App Control"
+        COMMENT "Optional Windows code-signing for greedybreaker_cli"
     )
 endif()
 
 # Enable Testing
-enable_testing()
-add_subdirectory(tests)
+option(BUILD_TESTING "Build C++ unit test suite" ON)
+if(BUILD_TESTING)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

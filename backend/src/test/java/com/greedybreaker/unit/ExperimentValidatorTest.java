@@ -106,4 +106,59 @@ class ExperimentValidatorTest {
         assertFalse(res.isValid());
         assertTrue(res.getValidationErrors().stream().anyMatch(e -> e.getField().equals("search_space")));
     }
+
+    @Test
+    @DisplayName("Huffman symbol_count above 14 and unknown strategy/oracle are rejected")
+    void testHuffmanCapAndUnknownStrategyOracleRejected() throws Exception {
+        CreateExperimentRequest req = new CreateExperimentRequest();
+        req.setName("Huffman Limit");
+        req.setProblemType(ProblemType.HUFFMAN_CODING);
+        req.setStrategyId("bogus_strategy");
+        req.setOracleId("bogus_oracle");
+        req.setSearchSpace(objectMapper.readTree("""
+            {
+                "symbol_count": { "min": 4, "max": 15 },
+                "frequency_range": { "min": 1, "max": 100 }
+            }
+        """));
+
+        ValidationResultDTO res = validator.validate(req, "exp-5");
+        assertFalse(res.isValid());
+        assertTrue(res.getValidationErrors().stream().anyMatch(e -> e.getField().equals("strategy_id")));
+        assertTrue(res.getValidationErrors().stream().anyMatch(e -> e.getField().equals("oracle_id")));
+        assertTrue(res.getValidationErrors().stream().anyMatch(e -> e.getField().equals("symbol_count.max")));
+    }
+
+    @Test
+    @DisplayName("Rejects non-integer range bounds, cross-field inconsistencies, and oversized search_space")
+    void testRejectsNonIntegerRangesCrossFieldAndOversizedPayload() throws Exception {
+        CreateExperimentRequest nonIntReq = new CreateExperimentRequest();
+        nonIntReq.setName("Boolean Bounds");
+        nonIntReq.setProblemType(ProblemType.COIN_CHANGE);
+        nonIntReq.setSearchSpace(objectMapper.readTree("""
+            {
+                "denomination_count": { "min": true, "max": 3 },
+                "denomination_range": { "min": "bad", "max": 10 },
+                "target_range": { "min": 1, "max": 20 }
+            }
+        """));
+        ValidationResultDTO r1 = validator.validate(nonIntReq, "exp-nonint");
+        assertFalse(r1.isValid());
+        assertTrue(r1.getValidationErrors().stream().anyMatch(e -> e.getField().equals("denomination_count")));
+        assertTrue(r1.getValidationErrors().stream().anyMatch(e -> e.getField().equals("denomination_range")));
+
+        CreateExperimentRequest bpReq = new CreateExperimentRequest();
+        bpReq.setName("Bin Packing Cross-Field");
+        bpReq.setProblemType(ProblemType.BIN_PACKING);
+        bpReq.setSearchSpace(objectMapper.readTree("""
+            {
+                "item_count": { "min": 2, "max": 4 },
+                "size_range": { "min": 8, "max": 10 },
+                "capacity_range": { "min": 5, "max": 10 }
+            }
+        """));
+        ValidationResultDTO r2 = validator.validate(bpReq, "exp-bp-cross");
+        assertFalse(r2.isValid());
+        assertTrue(r2.getValidationErrors().stream().anyMatch(e -> e.getField().equals("capacity_range.min")));
+    }
 }

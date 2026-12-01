@@ -10,7 +10,9 @@ export type ProblemType =
   | 'knapsack_01'
   | 'activity_selection'
   | 'fractional_knapsack'
-  | 'huffman_coding';
+  | 'huffman_coding'
+  | 'set_cover'
+  | 'bin_packing';
 
 export type ExperimentStatus =
   | 'CREATED'
@@ -29,6 +31,9 @@ export type ExperimentStatus =
 export type SearchMode = 'ANY' | 'SMALLEST' | 'WORST' | 'PROFILE';
 
 export type SearchStrategy = 'EXHAUSTIVE' | 'RANDOMIZED' | 'GUIDED' | 'HYBRID';
+
+/** @remarks RANDOMIZED_SAMPLE is kept as a deprecated backward-compat alias for SAMPLED. */
+export type SearchCoverage = 'EXHAUSTIVE' | 'PARTIAL' | 'SAMPLED' | 'RANDOMIZED_SAMPLE';
 
 // --- Problem Registry -----------------------------------------------------
 
@@ -72,8 +77,9 @@ export interface KnapsackSearchSpace {
 }
 
 export interface ActivitySelectionSearchSpace {
-  interval_count: { min: number; max: number };
-  coordinate_range: { min: number; max: number };
+  activity_count: { min: number; max: number };
+  time_range: { min: number; max: number };
+  duration_range: { min: number; max: number };
 }
 
 export interface FractionalKnapsackSearchSpace {
@@ -142,6 +148,8 @@ export interface ExperimentSummaryStats {
   counterexamples_count: number;
   instances_evaluated: number;
   worst_gap: number;
+  integrity_hash?: string;
+  result_digest?: string;
 }
 
 export interface ExperimentDetail {
@@ -239,16 +247,21 @@ export interface EngineSearchResult {
   failure_rate: number;
   worst_gap: number;
   average_gap: number;
-  coverage: string;
+  coverage: SearchCoverage;
   coverage_ratio: number;
+  coverage_fraction?: number;
   elapsed_time_ms: number;
   estimated_space_size: number;
+  space_size?: number;
+  evaluated?: number;
   status_code: number;
   status_message: string;
   best_instance: Record<string, unknown> | null;
   best_greedy: EngineGreedyResult | null;
   best_oracle: EngineOracleResult | null;
   best_verification: EngineVerificationResult | null;
+  integrity_hash?: string;
+  result_digest?: string;
   reproducibility_token: Record<string, unknown> | null;
 }
 
@@ -296,6 +309,11 @@ export interface ReproductionResult {
   original_experiment_id: string;
   status: ExperimentStatus;
   is_deterministic_match: boolean;
+  hash_verified?: boolean;
+  original_integrity_hash?: string;
+  reproduction_integrity_hash?: string;
+  original_result_digest?: string;
+  reproduction_result_digest?: string;
   match_summary: string;
   created_at: string;
 }
@@ -319,7 +337,37 @@ export interface ApiError {
   title?: string;
   status: number;
   detail: string;
+  errors?: string[];
   timestamp?: string;
+}
+
+// --- Explanations & Chat --------------------------------------------------
+
+export interface ChatStatus {
+  enabled: boolean;
+  providerConfigured: boolean;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface ChatResponse {
+  experimentId: string;
+  reply: string;
+  source: 'LLM' | 'TEMPLATE';
+  disclaimer: string;
+}
+
+export interface ExplanationResponse {
+  experiment_id: string;
+  problem_type: string;
+  status: ExperimentStatus;
+  explanation: string;
+  sections: string[];
+  source: 'TEMPLATE';
+  disclaimer: string;
 }
 
 // --- UI Helpers -----------------------------------------------------------
@@ -348,6 +396,8 @@ export const PROBLEM_LABELS: Record<ProblemType, string> = {
   activity_selection: 'Activity Selection',
   fractional_knapsack: 'Fractional Knapsack',
   huffman_coding: 'Huffman Coding',
+  set_cover: 'Set Cover',
+  bin_packing: 'Bin Packing',
 };
 
 export const STATUS_LABELS: Record<ExperimentStatus, string> = {
@@ -402,3 +452,323 @@ export const SEARCH_STRATEGY_INFO: Record<SearchStrategy, { label: string; descr
     description: 'Combine exhaustive enumeration with randomized sampling. Balances coverage and efficiency.',
   },
 };
+
+// --- Tier 3 Theory Certifiers --------------------------------------------
+
+export interface CoinCertifyResponse {
+  schema_version: string;
+  command: string;
+  denominations: number[];
+  verdict: 'CANONICAL' | 'NON_CANONICAL';
+  kozen_zaks_bound: number;
+  max_amount_checked: number;
+  amounts_checked: number;
+  complexity: string;
+  theorem: string;
+  smallest_counterexample: number | null;
+  greedy_coins: number[];
+  optimal_coins: number[];
+  greedy_count: number;
+  optimal_count: number;
+  gap: number;
+}
+
+export interface MatroidCertifyRequest {
+  preset?: string;
+  ground_set_size?: number;
+  independent_sets?: number[][];
+  labels?: string[];
+  seed?: number;
+  weight_trials?: number;
+}
+
+export interface MatroidTrialSummary {
+  trial_index: number;
+  weights: number[];
+  greedy_set: number[];
+  optimal_set: number[];
+  greedy_value: number;
+  optimal_value: number;
+  matched: boolean;
+}
+
+export interface MatroidCertifyResponse {
+  schema_version: string;
+  command: string;
+  preset: string;
+  ground_set_size: number;
+  labels: string[];
+  independent_set_count: number;
+  verdict: 'MATROID' | 'NOT_MATROID';
+  axiom_non_empty: boolean;
+  axiom_hereditary: boolean;
+  axiom_exchange: boolean;
+  axiom_violated: string;
+  violating_pair: {
+    a: number[];
+    b: number[];
+    k: number;
+  };
+  witness_weights: number[];
+  greedy_result: {
+    selected: number[];
+    value: number;
+  };
+  optimal_result: {
+    selected: number[];
+    value: number;
+  };
+  random_weight_trials_count: number;
+  all_trials_matched: boolean;
+  random_weight_trials: MatroidTrialSummary[];
+  theorem: string;
+}
+
+export interface CurrencyAuditEntry {
+  code: string;
+  name: string;
+  category: string;
+  minor_unit: string;
+  source: string;
+  source_name?: string;
+  reference_url?: string;
+  verification_date?: string;
+  exclusions?: string;
+  needs_verification: boolean;
+  denominations: number[];
+  verdict: 'CANONICAL' | 'NON_CANONICAL';
+  kozen_zaks_bound: number;
+  max_amount_checked: number;
+  amounts_checked: number;
+  smallest_counterexample: number | null;
+  greedy_coins: number[];
+  optimal_coins: number[];
+  greedy_count: number;
+  optimal_count: number;
+  gap: number;
+  average_extra_coins: number;
+  max_extra_coins: number;
+  failed_amounts_count: number;
+  stats_checked_range: number;
+  theorem: string;
+  complexity: string;
+}
+
+export interface CurrencyAuditResponse {
+  schema_version: string;
+  audited_count: number;
+  verification_notice: string;
+  currencies: CurrencyAuditEntry[];
+}
+
+export interface CurrencyRepairResponse {
+  schema_version: string;
+  command: string;
+  status: 'ALREADY_CANONICAL' | 'REPAIRED' | 'NO_SINGLE_REPAIR_IN_RANGE';
+  original_denominations: number[];
+  already_canonical: boolean;
+  added_denomination: number | null;
+  repaired_denominations: number[];
+  candidates_tested: number;
+}
+
+export interface AtmAuditRequest {
+  denominations: number[];
+  counts: number[];
+  minAmount: number;
+  maxAmount: number;
+  step: number;
+  seed: number;
+  mcTrials: number;
+}
+
+export interface AtmAmountOutcome {
+  amount: number;
+  greedy_feasible: boolean;
+  optimal_feasible: boolean;
+  greedy_notes: number;
+  optimal_notes: number;
+  extra_notes: number;
+  greedy_breakdown: number[];
+  optimal_breakdown: number[];
+  outcome: 'OK' | 'GREEDY_FAILS_OPTIMAL_EXISTS' | 'EXTRA_NOTES' | 'BOTH_INFEASIBLE';
+}
+
+export interface AtmMonteCarloPoint {
+  amount: number;
+  trials_run: number;
+  optimal_feasible_trials: number;
+  greedy_failures: number;
+  greedy_failure_rate: number;
+  avg_extra_notes: number;
+}
+
+export interface AtmAuditResponse {
+  schema_version: string;
+  command: string;
+  denominations: number[];
+  counts: number[];
+  min_amount: number;
+  max_amount: number;
+  step: number;
+  seed: number;
+  mc_trials: number;
+  greedy_fail_optimal_ok_count: number;
+  extra_note_count: number;
+  total_extra_notes: number;
+  outcomes: AtmAmountOutcome[];
+  monte_carlo: AtmMonteCarloPoint[];
+}
+
+export interface RatioHuntRequest {
+  problemType: string;
+  strategyId?: string;
+  n?: number;
+  scaleBound?: number;
+  restarts?: number;
+  stepsPerRestart?: number;
+  seed?: number;
+}
+
+export interface RatioTrajectoryPoint {
+  eval_index: number;
+  current_ratio: number;
+  best_ratio: number;
+}
+
+export interface RatioHuntResponse {
+  schema_version: string;
+  command: string;
+  problem_type: string;
+  strategy_id: string;
+  oracle_id: string;
+  objective_direction: 'MINIMIZE' | 'MAXIMIZE';
+  n: number;
+  scale_bound: number;
+  restarts: number;
+  steps_per_restart: number;
+  seed: number;
+  total_evaluations: number;
+  worst_ratio: number;
+  worst_gap: number;
+  greedy_value: number;
+  optimal_value: number;
+  unbounded_ratio_seen: boolean;
+  best_instance: unknown;
+  greedy_selection: number[];
+  optimal_selection: number[];
+  known_theoretical_bound: string;
+  theoretical_bound_numeric: number | null;
+  disclaimer: string;
+  trajectory: RatioTrajectoryPoint[];
+}
+
+export interface ComplexityLabRequest {
+  problemType: string;
+  strategyId?: string;
+  sizes?: number[];
+  warmupIterations?: number;
+  repeats?: number;
+  seed?: number;
+  timeoutMs?: number;
+}
+
+export interface ComplexityPoint {
+  n: number;
+  auxiliary_param: number;
+  point_seed?: number;
+  warmup_iterations?: number;
+  repeats?: number;
+  batch_iterations: number;
+  oracle_batch_iterations?: number;
+  greedy_median_ns: number;
+  greedy_iqr_ns: number;
+  greedy_q1_ns?: number;
+  greedy_q3_ns?: number;
+  greedy_min_ns?: number;
+  greedy_max_ns?: number;
+  oracle_median_ns: number;
+  oracle_iqr_ns: number;
+  oracle_q1_ns?: number;
+  oracle_q3_ns?: number;
+  oracle_min_ns?: number;
+  oracle_max_ns?: number;
+  greedy_doubling_exponent: number | null;
+  oracle_doubling_exponent: number | null;
+}
+
+export interface ComplexityEngineEnvironment {
+  os?: string;
+  kernel_release?: string;
+  architecture?: string;
+  cpu_model?: string;
+  logical_cpus?: number;
+  compiler?: string;
+  cpp_standard?: string;
+  build_configuration?: string;
+  containerized?: boolean;
+  timer_clock?: string;
+  anti_optimization_barrier?: string;
+}
+
+export interface ComplexityBackendEnvironment {
+  java_version?: string;
+  jvm_name?: string;
+  jvm_vendor?: string;
+  os_name?: string;
+  os_arch?: string;
+  available_processors?: number;
+  spring_boot_version?: string;
+  subprocess_transport?: string;
+  ipc_roundtrip_ms?: number;
+  jvm_warmup_note?: string;
+}
+
+export interface ComplexityLabResponse {
+  schema_version: string;
+  command: string;
+  problem_type: string;
+  strategy_id: string;
+  oracle_id: string;
+  sizes?: number[];
+  warmup_iterations?: number;
+  repeats: number;
+  seed: number;
+  timeout_ms?: number;
+  empirical_greedy_slope: number;
+  greedy_r2: number;
+  empirical_oracle_slope: number;
+  oracle_r2: number;
+  regression_reliable?: boolean;
+  regression_warning?: string;
+  theoretical_greedy: string;
+  theoretical_oracle: string;
+  auxiliary_scaling_rule?: string;
+  theoretical_model?: {
+    greedy_big_o: string;
+    oracle_big_o: string;
+    auxiliary_scaling_rule: string;
+    is_asymptotic_proof: boolean;
+  };
+  empirical_model?: {
+    fit_method: string;
+    greedy_exponent: number;
+    greedy_r2: number;
+    oracle_exponent: number;
+    oracle_r2: number;
+    points_count: number;
+    underconstrained: boolean;
+    regression_reliable: boolean;
+    regression_warning: string;
+  };
+  caveat: string;
+  methodology_warnings?: string[];
+  environment?: ComplexityEngineEnvironment;
+  runtime_environment?: {
+    engine?: ComplexityEngineEnvironment;
+    backend?: ComplexityBackendEnvironment;
+  };
+  benchmark_config?: Record<string, unknown>;
+  config_digest?: string;
+  points: ComplexityPoint[];
+}

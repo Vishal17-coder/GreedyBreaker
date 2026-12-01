@@ -18,7 +18,7 @@ public class ExperimentExecution {
     private Experiment experiment;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", length = 32, nullable = false)
+    @Column(name = "status", length = 32, nullable = false, columnDefinition = "VARCHAR(32)")
     private ExperimentStatus status;
 
     @Column(name = "has_counterexample", nullable = false)
@@ -43,7 +43,7 @@ public class ExperimentExecution {
     private double elapsedTimeMs = 0.0;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "coverage", length = 32, nullable = false)
+    @Column(name = "coverage", length = 32, nullable = false, columnDefinition = "VARCHAR(32)")
     private SearchCoverage coverage = SearchCoverage.PARTIAL;
 
     @Column(name = "coverage_ratio", nullable = false)
@@ -63,6 +63,12 @@ public class ExperimentExecution {
 
     @Column(name = "raw_result_json", columnDefinition = "TEXT")
     private String rawResultJson;
+
+    @Column(name = "integrity_hash", length = 64)
+    private String integrityHash;
+
+    @Column(name = "result_digest", length = 64)
+    private String resultDigest;
 
     @Column(name = "started_at", nullable = false)
     private Instant startedAt;
@@ -141,6 +147,12 @@ public class ExperimentExecution {
 
     public String getRawResultJson() { return rawResultJson; }
     public void setRawResultJson(String rawResultJson) { this.rawResultJson = rawResultJson; }
+
+    public String getIntegrityHash() { return integrityHash; }
+    public void setIntegrityHash(String integrityHash) { this.integrityHash = integrityHash; }
+
+    public String getResultDigest() { return resultDigest; }
+    public void setResultDigest(String resultDigest) { this.resultDigest = resultDigest; }
 
     public Instant getStartedAt() { return startedAt; }
     public void setStartedAt(Instant startedAt) { this.startedAt = startedAt; }

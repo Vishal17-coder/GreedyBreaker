@@ -69,6 +69,10 @@ public class ExperimentDetailDTO {
         private long instancesEvaluated;
         @JsonProperty("worst_gap")
         private double worstGap;
+        @JsonProperty("integrity_hash")
+        private String integrityHash;
+        @JsonProperty("result_digest")
+        private String resultDigest;
 
         public boolean isHasCounterexample() { return hasCounterexample; }
         public void setHasCounterexample(boolean hasCounterexample) { this.hasCounterexample = hasCounterexample; }
@@ -78,6 +82,10 @@ public class ExperimentDetailDTO {
         public void setInstancesEvaluated(long instancesEvaluated) { this.instancesEvaluated = instancesEvaluated; }
         public double getWorstGap() { return worstGap; }
         public void setWorstGap(double worstGap) { this.worstGap = worstGap; }
+        public String getIntegrityHash() { return integrityHash; }
+        public void setIntegrityHash(String integrityHash) { this.integrityHash = integrityHash; }
+        public String getResultDigest() { return resultDigest; }
+        public void setResultDigest(String resultDigest) { this.resultDigest = resultDigest; }
     }
 
     public String getId() { return id; }

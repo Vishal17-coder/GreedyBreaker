@@ -22,11 +22,11 @@ public class Experiment {
     private String description;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "problem_type", length = 64, nullable = false)
+    @Column(name = "problem_type", length = 64, nullable = false, columnDefinition = "VARCHAR(64)")
     private ProblemType problemType;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", length = 32, nullable = false)
+    @Column(name = "status", length = 32, nullable = false, columnDefinition = "VARCHAR(32)")
     private ExperimentStatus status;
 
     @Column(name = "parent_experiment_id", length = 64)

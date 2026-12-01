@@ -16,9 +16,14 @@ add_executable(greedybreaker_tests
     unit/test_activity_selection.cpp
     unit/test_fractional_knapsack.cpp
     unit/test_huffman_coding.cpp
+    unit/test_set_cover.cpp
+    unit/test_bin_packing.cpp
     unit/test_search_engine.cpp
     unit/test_minimization.cpp
     unit/test_forensics.cpp
+    unit/test_certifiers.cpp
+    unit/test_atm_currency.cpp
+    unit/test_labs.cpp
 )
 
 target_link_libraries(greedybreaker_tests PRIVATE

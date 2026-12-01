@@ -1,5 +1,6 @@
 package com.greedybreaker.controller;
 
+import com.greedybreaker.chat.ChatService;
 import com.greedybreaker.dto.request.CreateExperimentRequest;
 import com.greedybreaker.dto.response.*;
 import com.greedybreaker.model.enums.ExperimentStatus;
@@ -18,9 +19,11 @@ import org.springframework.web.bind.annotation.*;
 public class ExperimentController {
 
     private final ExperimentService experimentService;
+    private final ChatService chatService;
 
-    public ExperimentController(ExperimentService experimentService) {
+    public ExperimentController(ExperimentService experimentService, ChatService chatService) {
         this.experimentService = experimentService;
+        this.chatService = chatService;
     }
 
     @PostMapping
@@ -69,11 +72,20 @@ public class ExperimentController {
         return ResponseEntity.ok(experimentService.getForensicReport(id));
     }
 
+    @GetMapping("/{id}/explanation")
+    public ResponseEntity<ExplanationResponseDTO> getExplanation(@PathVariable String id) {
+        return ResponseEntity.ok(chatService.getDeterministicExplanation(id));
+    }
+
     @PostMapping("/{id}/reproduce")
     public ResponseEntity<ReproductionResultDTO> reproduceExperiment(@PathVariable String id) {
         ReproductionResultDTO result = experimentService.reproduceExperiment(id);
         return ResponseEntity.status(HttpStatus.CREATED).body(result);
     }
+
+    private static final java.util.Set<String> ALLOWED_SORT_FIELDS = java.util.Set.of(
+            "createdAt", "updatedAt", "name", "problemType", "status"
+    );
 
     @GetMapping
     public ResponseEntity<Page<ExperimentSummaryDTO>> listExperiments(
@@ -84,6 +96,15 @@ public class ExperimentController {
             @RequestParam(defaultValue = "createdAt") String sortBy,
             @RequestParam(defaultValue = "desc") String direction) {
 
+        if (page < 0) {
+            throw new IllegalArgumentException("page must be >= 0");
+        }
+        if (size < 1 || size > 200) {
+            throw new IllegalArgumentException("size must be in [1, 200]");
+        }
+        if (!ALLOWED_SORT_FIELDS.contains(sortBy)) {
+            throw new IllegalArgumentException("Unsupported sortBy field: " + sortBy);
+        }
         Sort sort = direction.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
         PageRequest pageRequest = PageRequest.of(page, size, sort);
         return ResponseEntity.ok(experimentService.listExperiments(problemType, status, pageRequest));

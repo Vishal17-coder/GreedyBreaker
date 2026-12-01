@@ -48,17 +48,23 @@ public class EngineOutputDTO {
         @JsonProperty("failure_rate")
         private double failureRate;
         @JsonProperty("worst_gap")
-        private double worstGap;
+        private Double worstGap;
         @JsonProperty("average_gap")
-        private double averageGap;
+        private Double averageGap;
         @JsonProperty("coverage")
         private String coverage;
         @JsonProperty("coverage_ratio")
         private double coverageRatio;
+        @JsonProperty("coverage_fraction")
+        private Double coverageFraction;
         @JsonProperty("elapsed_time_ms")
         private double elapsedTimeMs;
         @JsonProperty("estimated_space_size")
         private long estimatedSpaceSize;
+        @JsonProperty("space_size")
+        private Long spaceSize;
+        @JsonProperty("evaluated")
+        private Long evaluated;
         @JsonProperty("status_code")
         private int statusCode;
         @JsonProperty("status_message")
@@ -71,6 +77,10 @@ public class EngineOutputDTO {
         private EngineOracleResult bestOracle;
         @JsonProperty("best_verification")
         private EngineVerificationResult bestVerification;
+        @JsonProperty("integrity_hash")
+        private String integrityHash;
+        @JsonProperty("result_digest")
+        private String resultDigest;
         @JsonProperty("reproducibility_token")
         private JsonNode reproducibilityToken;
 
@@ -95,18 +105,26 @@ public class EngineOutputDTO {
         public void setCounterexamplesFound(long counterexamplesFound) { this.counterexamplesFound = counterexamplesFound; }
         public double getFailureRate() { return failureRate; }
         public void setFailureRate(double failureRate) { this.failureRate = failureRate; }
-        public double getWorstGap() { return worstGap; }
-        public void setWorstGap(double worstGap) { this.worstGap = worstGap; }
-        public double getAverageGap() { return averageGap; }
-        public void setAverageGap(double averageGap) { this.averageGap = averageGap; }
+        public double getWorstGap() { return worstGap != null ? worstGap : 0.0; }
+        public Double getRawWorstGap() { return worstGap; }
+        public void setWorstGap(Double worstGap) { this.worstGap = worstGap; }
+        public double getAverageGap() { return averageGap != null ? averageGap : 0.0; }
+        public Double getRawAverageGap() { return averageGap; }
+        public void setAverageGap(Double averageGap) { this.averageGap = averageGap; }
         public String getCoverage() { return coverage; }
         public void setCoverage(String coverage) { this.coverage = coverage; }
         public double getCoverageRatio() { return coverageRatio; }
         public void setCoverageRatio(double coverageRatio) { this.coverageRatio = coverageRatio; }
+        public Double getCoverageFraction() { return coverageFraction; }
+        public void setCoverageFraction(Double coverageFraction) { this.coverageFraction = coverageFraction; }
         public double getElapsedTimeMs() { return elapsedTimeMs; }
         public void setElapsedTimeMs(double elapsedTimeMs) { this.elapsedTimeMs = elapsedTimeMs; }
         public long getEstimatedSpaceSize() { return estimatedSpaceSize; }
         public void setEstimatedSpaceSize(long estimatedSpaceSize) { this.estimatedSpaceSize = estimatedSpaceSize; }
+        public Long getSpaceSize() { return spaceSize; }
+        public void setSpaceSize(Long spaceSize) { this.spaceSize = spaceSize; }
+        public Long getEvaluated() { return evaluated; }
+        public void setEvaluated(Long evaluated) { this.evaluated = evaluated; }
         public int getStatusCode() { return statusCode; }
         public void setStatusCode(int statusCode) { this.statusCode = statusCode; }
         public String getStatusMessage() { return statusMessage; }
@@ -119,6 +137,10 @@ public class EngineOutputDTO {
         public void setBestOracle(EngineOracleResult bestOracle) { this.bestOracle = bestOracle; }
         public EngineVerificationResult getBestVerification() { return bestVerification; }
         public void setBestVerification(EngineVerificationResult bestVerification) { this.bestVerification = bestVerification; }
+        public String getIntegrityHash() { return integrityHash; }
+        public void setIntegrityHash(String integrityHash) { this.integrityHash = integrityHash; }
+        public String getResultDigest() { return resultDigest; }
+        public void setResultDigest(String resultDigest) { this.resultDigest = resultDigest; }
         public JsonNode getReproducibilityToken() { return reproducibilityToken; }
         public void setReproducibilityToken(JsonNode reproducibilityToken) { this.reproducibilityToken = reproducibilityToken; }
     }

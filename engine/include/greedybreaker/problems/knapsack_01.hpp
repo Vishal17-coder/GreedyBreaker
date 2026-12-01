@@ -49,6 +49,7 @@ public:
 
     // Greedy solver supporting strategies:
     // - "value_density_descending" (default ratio greedy)
+    // - "density_or_best_item" (1/2-approximation: max of ratio greedy and best single feasible item)
     // - "max_value_first"
     // - "min_weight_first"
     [[nodiscard]] static core::GreedyResult solve_greedy(

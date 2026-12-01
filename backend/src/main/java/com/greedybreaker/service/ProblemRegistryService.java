@@ -41,6 +41,7 @@ public class ProblemRegistryService {
                 "MAXIMIZE",
                 List.of(
                         new ProblemMetadataDTO.StrategyInfo("value_density_descending", "Value Density Descending (v_i / w_i)", true),
+                        new ProblemMetadataDTO.StrategyInfo("density_or_best_item", "Density Descending or Best Single Item (1/2-Approx)", false),
                         new ProblemMetadataDTO.StrategyInfo("max_value_first", "Max Value First", false),
                         new ProblemMetadataDTO.StrategyInfo("min_weight_first", "Min Weight First", false)
                 ),
@@ -58,10 +59,12 @@ public class ProblemRegistryService {
                 "MAXIMIZE",
                 List.of(
                         new ProblemMetadataDTO.StrategyInfo("earliest_finish_time", "Earliest Finish Time (Optimal Heuristic)", true),
-                        new ProblemMetadataDTO.StrategyInfo("shortest_interval", "Shortest Interval Duration (Breakable Heuristic)", false)
+                        new ProblemMetadataDTO.StrategyInfo("shortest_interval", "Shortest Interval Duration (Breakable Heuristic)", false),
+                        new ProblemMetadataDTO.StrategyInfo("earliest_start_time", "Earliest Start Time (Breakable Heuristic)", false)
                 ),
                 List.of(
-                        new ProblemMetadataDTO.OracleInfo("dp_exact", "Interval Scheduling DP O(N^2)", "EXACT", true)
+                        new ProblemMetadataDTO.OracleInfo("dp_exact", "Interval Scheduling DP O(N log N)", "EXACT", true),
+                        new ProblemMetadataDTO.OracleInfo("exhaustive_exact", "Exhaustive Compatibility Search O(2^N)", "EXACT", false)
                 )
         ));
 
@@ -73,10 +76,11 @@ public class ProblemRegistryService {
                 "MAXIMIZE",
                 List.of(
                         new ProblemMetadataDTO.StrategyInfo("value_density_descending", "Value Density Descending (Optimal Heuristic)", true),
+                        new ProblemMetadataDTO.StrategyInfo("max_value_first", "Max Value First (Breakable Heuristic)", false),
                         new ProblemMetadataDTO.StrategyInfo("min_weight_first", "Min Weight First (Breakable Heuristic)", false)
                 ),
                 List.of(
-                        new ProblemMetadataDTO.OracleInfo("continuous_lp_exact", "Continuous Linear Programming Relaxation Optimum", "EXACT", true)
+                        new ProblemMetadataDTO.OracleInfo("continuous_lp_exact", "Weighted-Median Lagrangian + LP Duality O(N)", "EXACT", true)
                 )
         ));
 
@@ -91,7 +95,40 @@ public class ProblemRegistryService {
                         new ProblemMetadataDTO.StrategyInfo("shannon_fano", "Shannon-Fano Top-Down Cumulative Split (Breakable Heuristic)", false)
                 ),
                 List.of(
-                        new ProblemMetadataDTO.OracleInfo("priority_queue_exact", "Optimal Prefix Tree Ground Truth", "EXACT", true)
+                        new ProblemMetadataDTO.OracleInfo("subset_dp_exact", "Exact Minimum-Cost Prefix Tree Subset DP O(3^N), N <= 14", "EXACT", true)
+                )
+        ));
+
+        // 6. Set Cover
+        problems.add(new ProblemMetadataDTO(
+                ProblemType.SET_COVER.getId(),
+                "Set Cover Problem",
+                "Select the minimum number of subsets whose union covers the entire universe.",
+                "MINIMIZE",
+                List.of(
+                        new ProblemMetadataDTO.StrategyInfo("max_newly_covered", "Max Newly Covered Elements (Greedy)", true)
+                ),
+                List.of(
+                        new ProblemMetadataDTO.OracleInfo("subset_dp_exact", "Universe Bitmask Shortest-Path BFS O(M * 2^U), U <= 20", "EXACT", true),
+                        new ProblemMetadataDTO.OracleInfo("exhaustive_exact", "Exhaustive 2^M Subset Enumeration", "EXACT", false)
+                )
+        ));
+
+        // 7. Bin Packing
+        problems.add(new ProblemMetadataDTO(
+                ProblemType.BIN_PACKING.getId(),
+                "Bin Packing Problem",
+                "Pack all items into the minimum number of fixed-capacity bins.",
+                "MINIMIZE",
+                List.of(
+                        new ProblemMetadataDTO.StrategyInfo("first_fit_decreasing", "First Fit Decreasing (FFD)", true),
+                        new ProblemMetadataDTO.StrategyInfo("best_fit_decreasing", "Best Fit Decreasing (BFD)", false),
+                        new ProblemMetadataDTO.StrategyInfo("first_fit", "First Fit (Online)", false),
+                        new ProblemMetadataDTO.StrategyInfo("next_fit", "Next Fit (Online)", false)
+                ),
+                List.of(
+                        new ProblemMetadataDTO.OracleInfo("held_karp_exact", "Exact Subset DP O(N * 2^N), N <= 16", "EXACT", true),
+                        new ProblemMetadataDTO.OracleInfo("exhaustive_exact", "Exhaustive Partition Search (N <= 10)", "EXACT", false)
                 )
         ));
     }

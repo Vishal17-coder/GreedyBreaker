@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <numeric>
 #include <queue>
@@ -244,11 +245,11 @@ core::GreedyResult HuffmanCodingProblem::solve_greedy(
     return result;
 }
 
-core::OracleResult HuffmanCodingProblem::solve_exact(const HuffmanCodingInstance& inst) {
+core::OracleResult HuffmanCodingProblem::solve_exact_subset_dp(const HuffmanCodingInstance& inst) {
     const auto start_time = std::chrono::steady_clock::now();
     core::OracleResult result;
     result.confidence = core::OracleConfidence::EXACT;
-    result.oracle_method = "Huffman Optimal Prefix Code Exact Constructor";
+    result.oracle_method = "Exact Minimum-Cost Prefix Tree Subset DP O(3^N)";
 
     if (!is_valid_instance(inst)) {
         result.optimal_value = 0.0;
@@ -256,16 +257,86 @@ core::OracleResult HuffmanCodingProblem::solve_exact(const HuffmanCodingInstance
         return result;
     }
 
-    auto huffman_res = solve_greedy(inst, "standard_huffman");
+    const size_t N = inst.symbols.size();
+    constexpr size_t kMaxExactSymbols = 14;
+    if (N > kMaxExactSymbols) {
+        result.confidence = core::OracleConfidence::APPROXIMATION;
+        result.optimal_value = 0.0;
+        result.oracle_method = "Exact Subset DP O(3^N) (Exceeded N <= 14 limit)";
+        result.solution_description = "Instance has " + std::to_string(N) +
+            " symbols, exceeding the N <= 14 cap for the exact O(3^N) subset DP oracle.";
+        return result;
+    }
+
+    const uint32_t full_mask = (1U << N) - 1U;
+    std::vector<int64_t> weight_sum(static_cast<size_t>(full_mask) + 1U, 0);
+    for (uint32_t mask = 1; mask <= full_mask; ++mask) {
+        uint32_t lsb = mask & (~mask + 1U);
+        unsigned bit = 0;
+        uint32_t tmp = lsb;
+        while ((tmp >>= 1U) != 0U) {
+            ++bit;
+        }
+        weight_sum[mask] = weight_sum[mask ^ lsb] + inst.symbols[bit].frequency;
+    }
+
+    constexpr int64_t INF = std::numeric_limits<int64_t>::max() / 4;
+    std::vector<int64_t> dp(static_cast<size_t>(full_mask) + 1U, INF);
+    std::vector<uint32_t> best_left(static_cast<size_t>(full_mask) + 1U, 0U);
+    uint64_t states_count = 0;
+
+    for (uint32_t mask = 1; mask <= full_mask; ++mask) {
+        if ((mask & (mask - 1U)) == 0U) {
+            dp[mask] = 0;
+            ++states_count;
+            continue;
+        }
+        int64_t best_cost = INF;
+        uint32_t chosen_sub = 0;
+        // Iterate proper non-empty subsets once per unordered split {A, B}
+        for (uint32_t sub = (mask - 1U) & mask; sub > 0U; sub = (sub - 1U) & mask) {
+            uint32_t comp = mask ^ sub;
+            if (sub > comp) continue;
+            ++states_count;
+            int64_t cand = dp[sub] + dp[comp] + weight_sum[mask];
+            if (cand < best_cost) {
+                best_cost = cand;
+                chosen_sub = sub;
+            }
+        }
+        dp[mask] = best_cost;
+        best_left[mask] = chosen_sub;
+    }
+
+    std::vector<int64_t> opt_depths(N, 0);
+    auto extract_depths = [&](auto& self, uint32_t mask, int64_t depth) -> void {
+        if ((mask & (mask - 1U)) == 0U) {
+            unsigned bit = 0;
+            uint32_t tmp = mask;
+            while ((tmp >>= 1U) != 0U) {
+                ++bit;
+            }
+            opt_depths[bit] = depth;
+            return;
+        }
+        uint32_t left_mask = best_left[mask];
+        self(self, left_mask, depth + 1);
+        self(self, mask ^ left_mask, depth + 1);
+    };
+    extract_depths(extract_depths, full_mask, 0);
 
     const auto end_time = std::chrono::steady_clock::now();
     result.metrics.execution_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end_time - start_time).count();
-    result.metrics.states_evaluated = inst.symbols.size();
+    result.metrics.states_evaluated = states_count;
 
-    result.optimal_value = huffman_res.objective_value;
-    result.solution_description = "Exact optimal prefix code cost: " + std::to_string(huffman_res.objective_value);
-
+    result.optimal_value = static_cast<double>(dp[full_mask]);
+    result.items_selected = opt_depths;
+    result.solution_description = "Exact subset DP optimal prefix code cost: " + std::to_string(dp[full_mask]);
     return result;
+}
+
+core::OracleResult HuffmanCodingProblem::solve_exact(const HuffmanCodingInstance& inst) {
+    return solve_exact_subset_dp(inst);
 }
 
 } // namespace greedybreaker::problems

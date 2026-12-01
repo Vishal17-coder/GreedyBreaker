@@ -50,7 +50,12 @@ public:
         const std::string& strategy = "standard_huffman"
     );
 
-    // Exact Oracle: Computes optimal prefix code cost via Huffman optimality theorem
+    // Exact Oracle: Computes optimal prefix code cost via independent O(3^N) subset DP (N <= 14)
+    [[nodiscard]] static core::OracleResult solve_exact_subset_dp(
+        const HuffmanCodingInstance& inst
+    );
+
+    // Primary exact oracle dispatch (delegates to independent subset DP)
     [[nodiscard]] static core::OracleResult solve_exact(
         const HuffmanCodingInstance& inst
     );

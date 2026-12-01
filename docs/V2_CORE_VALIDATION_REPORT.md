@@ -66,7 +66,7 @@ Cleaning... 34 files.
   - `build/bin/greedybreaker_tests.exe` (Authoritative test runner)
 
 ### 1.4 Note on CTest Wrapper Execution
-When running `ctest --test-dir build --output-on-failure`, Windows Application Control Policy blocked the Python Scripts wrapper `C:\Users\Vishal\AppData\Local\Programs\Python\Python311\Scripts\ctest.exe`. Direct execution of the test binary `build/bin/greedybreaker_tests.exe` (signed via post-build hook) executed the full test suite with 100% pass rate.
+When running `ctest --test-dir build --output-on-failure`, Windows Application Control Policy blocked the user-local Python Scripts wrapper `ctest.exe`. Direct execution of the test binary `build/bin/greedybreaker_tests.exe` (signed via post-build hook) executed the full test suite with 100% pass rate.
 
 ---
 
@@ -79,7 +79,7 @@ When running `ctest --test-dir build --output-on-failure`, Windows Application C
 
 ### 2.2 Execution Output
 ```text
-Running main() from C:/Users/Vishal/OneDrive/Desktop/GreedyBreaker/engine/build/_deps/googletest-src/googletest/src/gtest_main.cc
+Running main() from <repo>/engine/build/_deps/googletest-src/googletest/src/gtest_main.cc
 [==========] Running 32 tests from 10 test suites.
 [----------] Global test environment set-up.
 [----------] 2 tests from ForensicsTest

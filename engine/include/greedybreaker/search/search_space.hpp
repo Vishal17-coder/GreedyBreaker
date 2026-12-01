@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <string>
 
@@ -11,7 +12,12 @@ struct IntRange {
     int64_t max{0};
 
     [[nodiscard]] int64_t span() const noexcept {
-        return (max >= min) ? (max - min + 1) : 0;
+        if (max < min) return 0;
+        uint64_t diff = static_cast<uint64_t>(max) - static_cast<uint64_t>(min);
+        if (diff >= static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+            return std::numeric_limits<int64_t>::max();
+        }
+        return static_cast<int64_t>(diff + 1ULL);
     }
 };
 
@@ -71,5 +77,29 @@ struct HuffmanCodingSearchSpace {
 
 void to_json(nlohmann::json& j, const HuffmanCodingSearchSpace& s);
 void from_json(const nlohmann::json& j, HuffmanCodingSearchSpace& s);
+
+// Search space bounds for Set Cover
+struct SetCoverSearchSpace {
+    IntRange universe_size{5, 8};
+    IntRange subset_count{3, 6};
+    IntRange subset_size_range{2, 4};
+
+    [[nodiscard]] uint64_t estimate_cardinality() const noexcept;
+};
+
+void to_json(nlohmann::json& j, const SetCoverSearchSpace& s);
+void from_json(const nlohmann::json& j, SetCoverSearchSpace& s);
+
+// Search space bounds for Bin Packing
+struct BinPackingSearchSpace {
+    IntRange item_count{5, 8};
+    IntRange size_range{1, 8};
+    IntRange capacity_range{8, 12};
+
+    [[nodiscard]] uint64_t estimate_cardinality() const noexcept;
+};
+
+void to_json(nlohmann::json& j, const BinPackingSearchSpace& s);
+void from_json(const nlohmann::json& j, BinPackingSearchSpace& s);
 
 } // namespace greedybreaker::search

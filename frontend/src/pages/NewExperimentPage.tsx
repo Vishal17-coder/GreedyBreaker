@@ -1,8 +1,5 @@
-// =============================================================================
-// Experiment Creation Wizard — 4-step guided flow
-// =============================================================================
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { experimentsApi, problemsApi, getErrorMessage } from '../api';
 import type {
   ProblemMetadata,
@@ -12,13 +9,24 @@ import type {
   CreateExperimentRequest,
 } from '../types';
 import { SEARCH_MODE_INFO, SEARCH_STRATEGY_INFO } from '../types';
-import { Breadcrumb, LoadingPage, ErrorState, MetricCard } from '../components/Shared';
+import {
+  Breadcrumb,
+  Card,
+  CardBody,
+  CardFooter,
+  CardHeader,
+  CodeBlock,
+  DataTable,
+  ErrorState,
+  LoadingPage,
+  StatTile,
+} from '../components/Shared';
+import { useToast } from '../contexts/ToastContext';
 import { formatNumber } from '../utils/format';
 
 type Step = 1 | 2 | 3 | 4;
 
-// --- Default search spaces per problem -----------------------------------
-function defaultSearchSpace(problemType: ProblemType): Record<string, unknown> {
+function defaultSearchSpace(problemType: ProblemType): Record<string, { min: number; max: number }> {
   switch (problemType) {
     case 'coin_change':
       return {
@@ -27,6 +35,7 @@ function defaultSearchSpace(problemType: ProblemType): Record<string, unknown> {
         target_range: { min: 1, max: 20 },
       };
     case 'knapsack_01':
+    case 'fractional_knapsack':
       return {
         item_count: { min: 2, max: 5 },
         weight_range: { min: 1, max: 20 },
@@ -39,633 +48,151 @@ function defaultSearchSpace(problemType: ProblemType): Record<string, unknown> {
         time_range: { min: 0, max: 20 },
         duration_range: { min: 1, max: 10 },
       };
-    case 'fractional_knapsack':
-      return {
-        item_count: { min: 2, max: 5 },
-        weight_range: { min: 1, max: 20 },
-        value_range: { min: 1, max: 50 },
-        capacity_range: { min: 10, max: 50 },
-      };
     case 'huffman_coding':
       return {
         symbol_count: { min: 4, max: 8 },
         frequency_range: { min: 1, max: 100 },
+      };
+    case 'set_cover':
+      return {
+        universe_size: { min: 5, max: 7 },
+        subset_count: { min: 3, max: 5 },
+        subset_size_range: { min: 2, max: 4 },
+      };
+    case 'bin_packing':
+      return {
+        item_count: { min: 5, max: 7 },
+        size_range: { min: 2, max: 6 },
+        capacity_range: { min: 9, max: 11 },
       };
     default:
       return {};
   }
 }
 
-// --- Search space form per problem ---------------------------------------
-function SearchSpaceForm({
-  problemType,
-  space,
-  onChange,
-}: {
-  problemType: ProblemType;
-  space: Record<string, { min: number; max: number }>;
-  onChange: (key: string, field: 'min' | 'max', val: number) => void;
-}) {
-  const fields: Array<{ key: string; label: string; hint: string }> = (() => {
-    switch (problemType) {
-      case 'coin_change':
-        return [
-          { key: 'denomination_count', label: 'Denomination Count (K)', hint: 'Number of coin types in each candidate' },
-          { key: 'denomination_range', label: 'Denomination Value Range', hint: 'Possible coin values (base coin 1 always included)' },
-          { key: 'target_range', label: 'Target Value (T)', hint: 'Amount to make change for' },
-        ];
-      case 'knapsack_01':
-      case 'fractional_knapsack':
-        return [
-          { key: 'item_count', label: 'Item Count (N)', hint: 'Number of items in each candidate instance' },
-          { key: 'weight_range', label: 'Item Weight Range (w)', hint: 'Possible weight values per item' },
-          { key: 'value_range', label: 'Item Value Range (v)', hint: 'Possible value values per item' },
-          { key: 'capacity_range', label: 'Knapsack Capacity (W)', hint: 'Weight capacity of the knapsack' },
-        ];
-      case 'activity_selection':
-        return [
-          { key: 'activity_count', label: 'Activity Count (N)', hint: 'Number of activities in each candidate instance' },
-          { key: 'time_range', label: 'Earliest Start Time Range', hint: 'Coordinate range for activity start times' },
-          { key: 'duration_range', label: 'Activity Duration Range', hint: 'Possible length/duration bounds for activities' },
-        ];
-      case 'huffman_coding':
-        return [
-          { key: 'symbol_count', label: 'Symbol Count', hint: 'Number of distinct symbols per candidate' },
-          { key: 'frequency_range', label: 'Frequency Range', hint: 'Possible symbol frequency values' },
-        ];
-      default:
-        return [];
-    }
-  })();
-
-  return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 'var(--space-4)' }}>
-      {fields.map(f => (
-        <div key={f.key} className="card">
-          <div className="card-body" style={{ padding: 'var(--space-4)' }}>
-            <label className="form-label" style={{ marginBottom: 'var(--space-1)' }}>
-              {f.label}
-            </label>
-            <p className="form-hint" style={{ marginBottom: 'var(--space-3)' }}>{f.hint}</p>
-            <div className="flex gap-3 items-center">
-              <div className="form-group" style={{ flex: 1 }}>
-                <label className="form-hint" htmlFor={`${f.key}-min`}>Min</label>
-                <input
-                  id={`${f.key}-min`}
-                  type="number"
-                  className="input mono"
-                  value={space[f.key]?.min ?? 1}
-                  min={1}
-                  onChange={e => onChange(f.key, 'min', parseInt(e.target.value) || 1)}
-                />
-              </div>
-              <span style={{ color: 'var(--color-text-tertiary)', marginTop: '18px' }}>–</span>
-              <div className="form-group" style={{ flex: 1 }}>
-                <label className="form-hint" htmlFor={`${f.key}-max`}>Max</label>
-                <input
-                  id={`${f.key}-max`}
-                  type="number"
-                  className="input mono"
-                  value={space[f.key]?.max ?? 10}
-                  min={space[f.key]?.min ?? 1}
-                  onChange={e => onChange(f.key, 'max', parseInt(e.target.value) || 1)}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+function getSpaceFields(problemType: ProblemType): Array<{ key: string; label: string; hint: string }> {
+  switch (problemType) {
+    case 'coin_change':
+      return [
+        { key: 'denomination_count', label: 'Denomination Count (K)', hint: 'Number of coin types in each candidate' },
+        { key: 'denomination_range', label: 'Denomination Value Range', hint: 'Possible coin values (base coin 1 included)' },
+        { key: 'target_range', label: 'Target Value (T)', hint: 'Target amount to make change for' },
+      ];
+    case 'knapsack_01':
+    case 'fractional_knapsack':
+      return [
+        { key: 'item_count', label: 'Item Count (N)', hint: 'Number of items per instance' },
+        { key: 'weight_range', label: 'Item Weight Range (w)', hint: 'Weights per item' },
+        { key: 'value_range', label: 'Item Value Range (v)', hint: 'Values per item' },
+        { key: 'capacity_range', label: 'Knapsack Capacity (W)', hint: 'Weight limit of the knapsack' },
+      ];
+    case 'activity_selection':
+      return [
+        { key: 'activity_count', label: 'Activity Count (N)', hint: 'Activities in each candidate' },
+        { key: 'time_range', label: 'Earliest Start Time Range', hint: 'Coordinate range for start times (min >= 0)' },
+        { key: 'duration_range', label: 'Activity Duration Range', hint: 'Interval length bounds' },
+      ];
+    case 'huffman_coding':
+      return [
+        { key: 'symbol_count', label: 'Symbol Count', hint: 'Number of distinct symbols per candidate (exact subset DP <= 14)' },
+        { key: 'frequency_range', label: 'Frequency Range', hint: 'Symbol weights/frequencies' },
+      ];
+    case 'set_cover':
+      return [
+        { key: 'universe_size', label: 'Universe Size |U|', hint: 'Elements 0..U-1 (exact bitmask BFS <= 20)' },
+        { key: 'subset_count', label: 'Subset Count (M)', hint: 'Number of subsets per candidate (2..16)' },
+        { key: 'subset_size_range', label: 'Subset Cardinality Range', hint: 'Elements per subset (1..U)' },
+      ];
+    case 'bin_packing':
+      return [
+        { key: 'item_count', label: 'Item Count (N)', hint: 'Number of items per instance (exact subset DP <= 16)' },
+        { key: 'size_range', label: 'Item Size Range', hint: 'Item weights (<= bin capacity)' },
+        { key: 'capacity_range', label: 'Bin Capacity Range (C)', hint: 'Uniform bin capacity' },
+      ];
+    default:
+      return [];
+  }
 }
 
-// --- Problem Selector Step -----------------------------------------------
-function Step1Problem({
-  problems,
-  selectedProblemId,
-  selectedStrategyId,
-  selectedOracleId,
-  onSelectProblem,
-  onSelectStrategy,
-  onSelectOracle,
-}: {
-  problems: ProblemMetadata[];
-  selectedProblemId: string;
-  selectedStrategyId: string;
-  selectedOracleId: string;
-  onSelectProblem: (id: ProblemType, defaultStrategy: string, defaultOracle: string) => void;
-  onSelectStrategy: (id: string) => void;
-  onSelectOracle: (id: string) => void;
-}) {
-  const selectedProblem = problems.find(p => p.id === selectedProblemId);
+const VALID_PROBLEM_TYPES: ReadonlySet<string> = new Set([
+  'coin_change',
+  'knapsack_01',
+  'activity_selection',
+  'fractional_knapsack',
+  'huffman_coding',
+  'set_cover',
+  'bin_packing',
+]);
 
-  return (
-    <div>
-      <h2 style={{ marginBottom: 'var(--space-2)' }}>Choose Problem Family</h2>
-      <p className="text-secondary" style={{ marginBottom: 'var(--space-6)' }}>
-        Select the algorithmic problem to investigate. The available greedy strategies and exact oracles are determined by your choice.
-      </p>
-
-      <div className="problem-grid" role="radiogroup" aria-label="Problem family selection">
-        {problems.map(p => (
-          <div
-            key={p.id}
-            className={`problem-card${selectedProblemId === p.id ? ' selected' : ''}`}
-            role="radio"
-            aria-checked={selectedProblemId === p.id}
-            tabIndex={0}
-            onClick={() => {
-              const defStrategy = p.strategies.find(s => s.default)?.id ?? p.strategies[0]?.id ?? 'default';
-              const defOracle = p.oracles.find(o => o.default)?.id ?? p.oracles[0]?.id ?? 'default';
-              onSelectProblem(p.id as ProblemType, defStrategy, defOracle);
-            }}
-            onKeyDown={e => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                const defStrategy = p.strategies.find(s => s.default)?.id ?? 'default';
-                const defOracle = p.oracles.find(o => o.default)?.id ?? 'default';
-                onSelectProblem(p.id as ProblemType, defStrategy, defOracle);
-              }
-            }}
-          >
-            <div className="flex items-center justify-between mb-3">
-              <span className={`badge ${p.objective === 'MINIMIZE' ? 'badge-primary' : 'badge-success'}`}>
-                {p.objective}
-              </span>
-              {selectedProblemId === p.id && (
-                <span className="badge badge-primary">Selected ✓</span>
-              )}
-            </div>
-            <h3 style={{ marginBottom: 'var(--space-2)' }}>{p.name}</h3>
-            <p className="text-secondary text-sm">{p.description}</p>
-          </div>
-        ))}
-      </div>
-
-      {selectedProblem && (
-        <div style={{ marginTop: 'var(--space-6)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
-          <div className="form-group">
-            <label className="form-label" htmlFor="strategy-select">Greedy Strategy</label>
-            <p className="form-hint">The heuristic whose behavior will be investigated.</p>
-            <select
-              id="strategy-select"
-              className="select"
-              value={selectedStrategyId}
-              onChange={e => onSelectStrategy(e.target.value)}
-            >
-              {selectedProblem.strategies.map(s => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="oracle-select">Ground-Truth Oracle</label>
-            <p className="form-hint">The exact algorithm used to verify counterexamples.</p>
-            <select
-              id="oracle-select"
-              className="select"
-              value={selectedOracleId}
-              onChange={e => onSelectOracle(e.target.value)}
-            >
-              {selectedProblem.oracles.map(o => (
-                <option key={o.id} value={o.id}>
-                  {o.name} [{o.confidence}]
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// --- Search Space Step ---------------------------------------------------
-function Step2SearchSpace({
-  problemType,
-  searchSpace,
-  onUpdate,
-}: {
-  problemType: ProblemType;
-  searchSpace: Record<string, { min: number; max: number }>;
-  onUpdate: (key: string, field: 'min' | 'max', val: number) => void;
-}) {
-  return (
-    <div>
-      <h2 style={{ marginBottom: 'var(--space-2)' }}>Configure Search Space</h2>
-      <p className="text-secondary" style={{ marginBottom: 'var(--space-6)' }}>
-        Define the bounds of the candidate search space. Larger spaces increase discovery probability but require more computation.
-        The estimated space size is calculated from your input ranges.
-      </p>
-      <SearchSpaceForm problemType={problemType} space={searchSpace} onChange={onUpdate} />
-    </div>
-  );
-}
-
-// --- Search Mode Step ----------------------------------------------------
-function Step3SearchMode({
-  mode,
-  strategy,
-  maxCandidates,
-  maxTimeMs,
-  randomSeed,
-  onChangeMode,
-  onChangeStrategy,
-  onChangeCandidates,
-  onChangeTime,
-  onChangeSeed,
-}: {
-  mode: SearchMode;
-  strategy: SearchStrategy;
-  maxCandidates: number;
-  maxTimeMs: number;
-  randomSeed: number;
-  onChangeMode: (m: SearchMode) => void;
-  onChangeStrategy: (s: SearchStrategy) => void;
-  onChangeCandidates: (n: number) => void;
-  onChangeTime: (n: number) => void;
-  onChangeSeed: (n: number) => void;
-}) {
-  const modes: SearchMode[] = ['ANY', 'SMALLEST', 'WORST', 'PROFILE'];
-  const strategies: SearchStrategy[] = ['EXHAUSTIVE', 'RANDOMIZED', 'GUIDED', 'HYBRID'];
-
-  return (
-    <div>
-      <h2 style={{ marginBottom: 'var(--space-2)' }}>Search Mode & Strategy</h2>
-      <p className="text-secondary" style={{ marginBottom: 'var(--space-6)' }}>
-        Select what the search optimizes for and how candidates are generated.
-      </p>
-
-      <h3 style={{ marginBottom: 'var(--space-3)' }}>Search Mode</h3>
-      <div
-        style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 'var(--space-3)', marginBottom: 'var(--space-6)' }}
-        role="radiogroup"
-        aria-label="Search mode"
-      >
-        {modes.map(m => (
-          <div
-            key={m}
-            className={`problem-card${mode === m ? ' selected' : ''}`}
-            style={{ cursor: 'pointer' }}
-            role="radio"
-            aria-checked={mode === m}
-            tabIndex={0}
-            onClick={() => onChangeMode(m)}
-            onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onChangeMode(m))}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <code style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', fontWeight: 700 }}>{m}</code>
-              {mode === m && <span className="badge badge-primary">✓</span>}
-            </div>
-            <p className="text-secondary text-sm">{SEARCH_MODE_INFO[m].description}</p>
-          </div>
-        ))}
-      </div>
-
-      <h3 style={{ marginBottom: 'var(--space-3)' }}>Search Strategy</h3>
-      <div
-        style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 'var(--space-3)', marginBottom: 'var(--space-6)' }}
-        role="radiogroup"
-        aria-label="Search strategy"
-      >
-        {strategies.map(s => (
-          <div
-            key={s}
-            className={`problem-card${strategy === s ? ' selected' : ''}`}
-            style={{ cursor: 'pointer' }}
-            role="radio"
-            aria-checked={strategy === s}
-            tabIndex={0}
-            onClick={() => onChangeStrategy(s)}
-            onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onChangeStrategy(s))}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <code style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', fontWeight: 700 }}>{s}</code>
-              {strategy === s && <span className="badge badge-primary">✓</span>}
-            </div>
-            <p className="text-secondary text-sm">{SEARCH_STRATEGY_INFO[s].description}</p>
-          </div>
-        ))}
-      </div>
-
-      <h3 style={{ marginBottom: 'var(--space-3)' }}>Resource Limits</h3>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 'var(--space-4)' }}>
-        <div className="form-group">
-          <label className="form-label" htmlFor="max-candidates">Max Candidates</label>
-          <p className="form-hint">Upper bound on instances evaluated (1–100,000)</p>
-          <input
-            id="max-candidates"
-            type="number"
-            className="input mono"
-            value={maxCandidates}
-            min={1}
-            max={100000}
-            onChange={e => onChangeCandidates(parseInt(e.target.value) || 1000)}
-          />
-        </div>
-        <div className="form-group">
-          <label className="form-label" htmlFor="max-time">Max Time (ms)</label>
-          <p className="form-hint">Execution timeout (100–30,000 ms)</p>
-          <input
-            id="max-time"
-            type="number"
-            className="input mono"
-            value={maxTimeMs}
-            min={100}
-            max={30000}
-            onChange={e => onChangeTime(parseInt(e.target.value) || 5000)}
-          />
-        </div>
-        <div className="form-group">
-          <label className="form-label" htmlFor="random-seed">Random Seed</label>
-          <p className="form-hint">Controls reproducibility. Same seed → same results.</p>
-          <input
-            id="random-seed"
-            type="number"
-            className="input mono"
-            value={randomSeed}
-            onChange={e => onChangeSeed(parseInt(e.target.value) || 42)}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// --- Pre-flight Review Step ----------------------------------------------
-function Step4Review({
-  name,
-  description,
-  problemType,
-  problems,
-  strategyId,
-  oracleId,
-  mode,
-  strategy,
-  searchSpace,
-  maxCandidates,
-  maxTimeMs,
-  randomSeed,
-  onChangeName,
-  onChangeDescription,
-  validationResult,
-  submitError,
-}: {
-  name: string;
-  description: string;
-  problemType: ProblemType;
-  problems: ProblemMetadata[];
-  strategyId: string;
-  oracleId: string;
-  mode: SearchMode;
-  strategy: SearchStrategy;
-  searchSpace: Record<string, { min: number; max: number }>;
-  maxCandidates: number;
-  maxTimeMs: number;
-  randomSeed: number;
-  onChangeName: (n: string) => void;
-  onChangeDescription: (d: string) => void;
-  validationResult: { estimated_space_size: number; warnings: string[] } | null;
-  submitError: string;
-}) {
-  const problem = problems.find(p => p.id === problemType);
-  const strategyName = problem?.strategies.find(s => s.id === strategyId)?.name ?? strategyId;
-  const oracleName = problem?.oracles.find(o => o.id === oracleId)?.name ?? oracleId;
-
-  return (
-    <div>
-      <h2 style={{ marginBottom: 'var(--space-2)' }}>Review & Launch</h2>
-      <p className="text-secondary" style={{ marginBottom: 'var(--space-6)' }}>
-        Review your configuration before launching the experiment. Verify the estimated search space and resource limits.
-      </p>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)', marginBottom: 'var(--space-6)' }}>
-        <div className="form-group">
-          <label className="form-label" htmlFor="exp-name">Experiment Name <span style={{ color: 'var(--color-danger)' }}>*</span></label>
-          <input
-            id="exp-name"
-            type="text"
-            className="input"
-            value={name}
-            onChange={e => onChangeName(e.target.value)}
-            placeholder="e.g. Coin Change Break on 3-Coin System"
-            required
-          />
-        </div>
-        <div className="form-group">
-          <label className="form-label" htmlFor="exp-desc">Description (optional)</label>
-          <input
-            id="exp-desc"
-            type="text"
-            className="input"
-            value={description}
-            onChange={e => onChangeDescription(e.target.value)}
-            placeholder="Brief notes about this experiment"
-          />
-        </div>
-      </div>
-
-      {/* Configuration Summary */}
-      <div className="card" style={{ marginBottom: 'var(--space-4)' }}>
-        <div className="card-header">
-          <h3>Configuration Summary</h3>
-        </div>
-        <div className="card-body" style={{ padding: 0 }}>
-          <table className="data-table" aria-label="Experiment configuration summary">
-            <tbody>
-              <tr>
-                <td className="text-secondary text-sm" style={{ width: '200px' }}>Problem Family</td>
-                <td className="font-semibold">{problem?.name ?? problemType}</td>
-              </tr>
-              <tr>
-                <td className="text-secondary text-sm">Objective</td>
-                <td>
-                  <span className={`badge ${problem?.objective === 'MINIMIZE' ? 'badge-primary' : 'badge-success'}`}>
-                    {problem?.objective}
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td className="text-secondary text-sm">Greedy Strategy</td>
-                <td className="mono">{strategyName}</td>
-              </tr>
-              <tr>
-                <td className="text-secondary text-sm">Ground-Truth Oracle</td>
-                <td className="mono">{oracleName}</td>
-              </tr>
-              <tr>
-                <td className="text-secondary text-sm">Search Mode</td>
-                <td>
-                  <code style={{ fontFamily: 'var(--font-mono)', fontSize: '13px' }}>{mode}</code>
-                  <span className="text-secondary text-sm" style={{ marginLeft: '8px' }}>
-                    — {SEARCH_MODE_INFO[mode].description}
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td className="text-secondary text-sm">Search Strategy</td>
-                <td>
-                  <code style={{ fontFamily: 'var(--font-mono)', fontSize: '13px' }}>{strategy}</code>
-                  <span className="text-secondary text-sm" style={{ marginLeft: '8px' }}>
-                    — {SEARCH_STRATEGY_INFO[strategy].description}
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td className="text-secondary text-sm">Random Seed</td>
-                <td className="mono">{randomSeed}</td>
-              </tr>
-              <tr>
-                <td className="text-secondary text-sm">Max Candidates</td>
-                <td className="mono">{formatNumber(maxCandidates)}</td>
-              </tr>
-              <tr>
-                <td className="text-secondary text-sm">Timeout</td>
-                <td className="mono">{(maxTimeMs / 1000).toFixed(1)}s</td>
-              </tr>
-              <tr>
-                <td className="text-secondary text-sm">Search Space</td>
-                <td>
-                  <pre className="code-block" style={{ fontSize: '12px', margin: 0 }}>
-                    {JSON.stringify(searchSpace, null, 2)}
-                  </pre>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Estimated Computational Cost & Complexity */}
-      {validationResult && (
-        <div className="card" style={{ marginBottom: 'var(--space-6)' }}>
-          <div className="card-header">
-            <h3>Estimated Computational Cost & Complexity</h3>
-          </div>
-          <div className="card-body">
-            <div className="metric-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', marginBottom: 'var(--space-4)' }}>
-              <MetricCard
-                label="Estimated Search Space"
-                value={formatNumber(validationResult.estimated_space_size)}
-                note="Candidate instances within parameter bounds (estimate)"
-              />
-              <MetricCard
-                label="Evaluation Budget"
-                value={`${formatNumber(maxCandidates)} candidates`}
-                note={`Max timeout ceiling: ${(maxTimeMs / 1000).toFixed(1)}s`}
-              />
-              <MetricCard
-                label="Search Coverage Scope"
-                value={
-                  strategy === 'EXHAUSTIVE' && maxCandidates >= validationResult.estimated_space_size
-                    ? '100% (Exhaustive)'
-                    : validationResult.estimated_space_size > 0
-                      ? `${Math.min(100, (maxCandidates / validationResult.estimated_space_size) * 100).toFixed(2)}% (Partial)`
-                      : 'Bounded Empirical'
-                }
-                note={
-                  strategy === 'EXHAUSTIVE' && maxCandidates >= validationResult.estimated_space_size
-                    ? 'Complete space coverage'
-                    : 'Stochastic / bounded sampling'
-                }
-              />
-            </div>
-            <p className="text-secondary text-sm" style={{ margin: 0 }}>
-              <em>Note:</em> Search space cardinality is an analytical estimate based on configured combinatorial ranges. Exact evaluations will be capped by the candidate budget and timeout ceiling.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {validationResult?.warnings?.length ? (
-        <div className="alert alert-counterexample" style={{ marginBottom: 'var(--space-4)' }} role="alert">
-          <span className="alert-icon" aria-hidden="true">⚠</span>
-          <div className="alert-content">
-            <div className="alert-title">Configuration Warnings</div>
-            <ul style={{ marginTop: 'var(--space-2)', paddingLeft: 'var(--space-5)' }}>
-              {validationResult.warnings.map((w, i) => <li key={i} className="text-sm">{w}</li>)}
-            </ul>
-          </div>
-        </div>
-      ) : null}
-
-      {submitError && (
-        <div className="alert alert-danger" style={{ marginBottom: 'var(--space-4)' }} role="alert">
-          <span className="alert-icon" aria-hidden="true">⛔</span>
-          <div className="alert-content">
-            <div className="alert-title">Error</div>
-            <p className="text-sm">{submitError}</p>
-          </div>
-        </div>
-      )}
-
-      <div className="alert alert-info" style={{ marginBottom: 'var(--space-6)' }} role="note">
-        <span className="alert-icon" aria-hidden="true">ℹ</span>
-        <div className="alert-content text-sm">
-          Running the experiment will create an immutable, versioned record.
-          Seed <code className="mono">{randomSeed}</code> ensures deterministic reproducibility.
-          The experiment cannot be modified after launch.
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// --- Main Wizard ---------------------------------------------------------
 export function NewExperimentPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { pushToast } = useToast();
+
+  const urlProblem = searchParams.get('problem');
+  const initialProblem: ProblemType =
+    urlProblem && VALID_PROBLEM_TYPES.has(urlProblem) ? (urlProblem as ProblemType) : 'coin_change';
+  const urlStrategy = searchParams.get('strategy');
+
   const [step, setStep] = useState<Step>(1);
   const [problems, setProblems] = useState<ProblemMetadata[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Step 1
-  const [problemType, setProblemType] = useState<ProblemType>('coin_change');
-  const [strategyId, setStrategyId] = useState('largest_denomination_first');
+  const [problemType, setProblemType] = useState<ProblemType>(initialProblem);
+  const [strategyId, setStrategyId] = useState(urlStrategy || 'largest_denomination_first');
   const [oracleId, setOracleId] = useState('dp_exact');
-
-  // Step 2
   const [searchSpace, setSearchSpace] = useState<Record<string, { min: number; max: number }>>(
-    defaultSearchSpace('coin_change') as Record<string, { min: number; max: number }>
+    defaultSearchSpace(initialProblem)
   );
 
-  // Step 3
   const [mode, setMode] = useState<SearchMode>('ANY');
   const [strategy, setStrategy] = useState<SearchStrategy>('EXHAUSTIVE');
   const [maxCandidates, setMaxCandidates] = useState(1000);
   const [maxTimeMs, setMaxTimeMs] = useState(5000);
   const [randomSeed, setRandomSeed] = useState(42);
 
-  // Step 4
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const validationResult = useMemo(() => {
-    let size = 1;
-    for (const range of Object.values(searchSpace)) {
-      size *= Math.max(1, (range.max - range.min + 1));
-    }
-    const warnings: string[] = [];
-    if (size > 10_000_000 && strategy === 'EXHAUSTIVE') {
-      warnings.push('Search space is large for exhaustive search. Consider RANDOMIZED search or reducing bounds.');
-    }
-    return { estimated_space_size: Math.min(size, 1_000_000_000), warnings };
-  }, [searchSpace, strategy]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
-  useEffect(() => {
+  const loadProblems = () => {
+    setLoading(true);
+    setError('');
     problemsApi.list()
       .then(setProblems)
       .catch(e => setError(getErrorMessage(e)))
       .finally(() => setLoading(false));
-  }, []);
+  };
+
+  useEffect(() => {
+    let active = true;
+    const targetProblem: ProblemType =
+      urlProblem && VALID_PROBLEM_TYPES.has(urlProblem) ? (urlProblem as ProblemType) : 'coin_change';
+    problemsApi.list()
+      .then(data => {
+        if (!active) return;
+        setProblems(data);
+        const match = data.find(p => p.id === targetProblem);
+        if (match) {
+          const matchedStrat = match.strategies.find(s => s.id === urlStrategy);
+          const defStrat = matchedStrat ?? match.strategies.find(s => s.default) ?? match.strategies[0];
+          const defOrac = match.oracles.find(o => o.default) ?? match.oracles[0];
+          if (defStrat) setStrategyId(defStrat.id);
+          if (defOrac) setOracleId(defOrac.id);
+        }
+      })
+      .catch(e => { if (active) setError(getErrorMessage(e)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [urlProblem, urlStrategy]);
 
   const handleSelectProblem = useCallback((id: ProblemType, defStrategy: string, defOracle: string) => {
     setProblemType(id);
     setStrategyId(defStrategy);
     setOracleId(defOracle);
-    setSearchSpace(defaultSearchSpace(id) as Record<string, { min: number; max: number }>);
+    setSearchSpace(defaultSearchSpace(id));
   }, []);
 
   const handleSpaceUpdate = useCallback((key: string, field: 'min' | 'max', val: number) => {
@@ -675,14 +202,61 @@ export function NewExperimentPage() {
     }));
   }, []);
 
-  const handleNext = async () => {
-    if (step === 3) {
-      // Pre-validate by creating a temp experiment
-      // We skip that complex flow — just move to review
-      // Validation happens on the backend during actual create+validate
-      setStep(4);
-      return;
+  const spaceErrors = useMemo(() => {
+    const errs: Record<string, string> = {};
+    for (const f of getSpaceFields(problemType)) {
+      const r = searchSpace[f.key];
+      const floor = f.key === 'time_range' ? 0 : 1;
+      if (!r || Number.isNaN(r.min) || Number.isNaN(r.max)) {
+        errs[f.key] = 'Both min and max are required.';
+      } else if (r.min < floor) {
+        errs[f.key] = `Minimum must be >= ${floor}.`;
+      } else if (r.min > r.max) {
+        errs[f.key] = `Min (${r.min}) cannot exceed Max (${r.max}).`;
+      }
     }
+    return errs;
+  }, [problemType, searchSpace]);
+
+  const limitErrors = useMemo(() => {
+    const errs: string[] = [];
+    if (Number.isNaN(maxCandidates) || maxCandidates < 1 || maxCandidates > 100000) {
+      errs.push('Max Candidates must be between 1 and 100,000.');
+    }
+    if (Number.isNaN(maxTimeMs) || maxTimeMs < 100 || maxTimeMs > 30000) {
+      errs.push('Max Time (ms) must be between 100 and 30,000.');
+    }
+    return errs;
+  }, [maxCandidates, maxTimeMs]);
+
+  const validationEstimate = useMemo(() => {
+    let size = 1;
+    for (const r of Object.values(searchSpace)) {
+      size *= Math.max(1, r.max - r.min + 1);
+    }
+    const warnings: string[] = [];
+    if (size > 10_000_000 && strategy === 'EXHAUSTIVE') {
+      warnings.push('Search space exceeds 10M combinations; EXHAUSTIVE will stop cleanly when candidate cap or timeout hits.');
+    }
+    if (problemType === 'huffman_coding' && (searchSpace.symbol_count?.max ?? 0) > 14) {
+      warnings.push('Huffman exact subset DP is bounded to N <= 14 symbols; larger counts fall back to APPROXIMATION.');
+    }
+    if (problemType === 'set_cover' && (searchSpace.universe_size?.max ?? 0) > 20) {
+      warnings.push('Set Cover exact bitmask BFS is bounded to U <= 20 elements.');
+    }
+    if (problemType === 'bin_packing' && (searchSpace.item_count?.max ?? 0) > 16) {
+      warnings.push('Bin Packing exact subset DP is bounded to N <= 16 items.');
+    }
+    return { estimated_space_size: Math.min(size, 1_000_000_000), warnings };
+  }, [searchSpace, strategy, problemType]);
+
+  const canProceedStep1 = Boolean(problemType);
+  const canProceedStep2 = Object.keys(spaceErrors).length === 0;
+  const canProceedStep3 = limitErrors.length === 0;
+
+  const handleNext = () => {
+    if (step === 2 && !canProceedStep2) return;
+    if (step === 3 && !canProceedStep3) return;
     if (step < 4) setStep((step + 1) as Step);
   };
 
@@ -692,7 +266,7 @@ export function NewExperimentPage() {
 
   const handleSubmit = async () => {
     if (!name.trim()) {
-      setSubmitError('Please enter an experiment name.');
+      setSubmitError('Experiment name is required.');
       return;
     }
     setIsSubmitting(true);
@@ -712,9 +286,9 @@ export function NewExperimentPage() {
         search_space: searchSpace,
       };
       const created = await experimentsApi.create(req);
-      // Validate, then run
       await experimentsApi.validate(created.id);
       await experimentsApi.run(created.id);
+      pushToast({ title: 'Experiment completed', description: created.id, tone: 'success' });
       navigate(`/experiments/${created.id}`);
     } catch (e) {
       setSubmitError(getErrorMessage(e));
@@ -723,105 +297,412 @@ export function NewExperimentPage() {
   };
 
   if (loading) return <LoadingPage message="Loading problem catalogue…" />;
-  if (error) return <ErrorState message={error} />;
+  if (error) {
+    return (
+      <main id="main-content" className="page-content">
+        <div className="container">
+          <ErrorState message={error} onRetry={loadProblems} />
+        </div>
+      </main>
+    );
+  }
 
   const STEP_LABELS: [string, string, string, string] = [
     'Problem & Strategy',
     'Search Space',
-    'Search Mode',
+    'Search Mode & Limits',
     'Review & Launch',
   ];
 
-  const canProceedStep1 = !!problemType;
-  const canProceedStep2 = true; // basic field validation happens inline
-  const canProceedStep3 = true;
+  const selectedProblem = problems.find(p => p.id === problemType);
+  const spaceFields = getSpaceFields(problemType);
+  const modes: SearchMode[] = ['ANY', 'SMALLEST', 'WORST', 'PROFILE'];
+  const strategies: SearchStrategy[] = ['EXHAUSTIVE', 'RANDOMIZED', 'GUIDED', 'HYBRID'];
+
+  const requestPreview = JSON.stringify(
+    {
+      name: name.trim() || '(Experiment Name)',
+      problem_type: problemType,
+      strategy_id: strategyId,
+      oracle_id: oracleId,
+      mode,
+      strategy,
+      random_seed: randomSeed,
+      max_candidates: maxCandidates,
+      max_time_ms: maxTimeMs,
+      search_space: searchSpace,
+    },
+    null,
+    2
+  );
 
   return (
     <main id="main-content" className="page-content">
       <div className="container">
         <Breadcrumb items={[{ label: 'Experiments', to: '/experiments' }, { label: 'New Experiment' }]} />
-        <h1 style={{ marginBottom: 'var(--space-8)' }}>Create Experiment</h1>
-
-        {/* Step indicators */}
-        <div className="wizard-steps" role="list" aria-label="Experiment creation steps">
-          {STEP_LABELS.map((label, i) => (
-            <div
-              key={label}
-              className={`wizard-step${step === i + 1 ? ' current' : ''}${step > i + 1 ? ' done' : ''}`}
-              role="listitem"
-              aria-current={step === i + 1 ? 'step' : undefined}
-            >
-              <span className="wizard-step-number" aria-hidden="true">
-                {step > i + 1 ? '✓' : i + 1}
-              </span>
-              <span className="wizard-step-label">{label}</span>
-              {i < 3 && <span style={{ flex: 1, height: 1, background: 'var(--color-border-subtle)' }} aria-hidden="true" />}
-            </div>
-          ))}
+        <div className="page-header">
+          <h1>Create Experiment</h1>
+          <p className="text-secondary text-sm">
+            Configure a bounded search specification evaluated by the authoritative C++20 engine.
+          </p>
         </div>
 
-        {/* Step content */}
-        <div className="card" style={{ marginBottom: 'var(--space-6)' }}>
-          <div className="card-body">
-            {step === 1 && (
-              <Step1Problem
-                problems={problems}
-                selectedProblemId={problemType}
-                selectedStrategyId={strategyId}
-                selectedOracleId={oracleId}
-                onSelectProblem={handleSelectProblem}
-                onSelectStrategy={setStrategyId}
-                onSelectOracle={setOracleId}
-              />
-            )}
-            {step === 2 && (
-              <Step2SearchSpace
-                problemType={problemType}
-                searchSpace={searchSpace}
-                onUpdate={handleSpaceUpdate}
-              />
-            )}
-            {step === 3 && (
-              <Step3SearchMode
-                mode={mode}
-                strategy={strategy}
-                maxCandidates={maxCandidates}
-                maxTimeMs={maxTimeMs}
-                randomSeed={randomSeed}
-                onChangeMode={setMode}
-                onChangeStrategy={setStrategy}
-                onChangeCandidates={setMaxCandidates}
-                onChangeTime={setMaxTimeMs}
-                onChangeSeed={setRandomSeed}
-              />
-            )}
-            {step === 4 && (
-              <Step4Review
-                name={name}
-                description={description}
-                problemType={problemType}
-                problems={problems}
-                strategyId={strategyId}
-                oracleId={oracleId}
-                mode={mode}
-                strategy={strategy}
-                searchSpace={searchSpace}
-                maxCandidates={maxCandidates}
-                maxTimeMs={maxTimeMs}
-                randomSeed={randomSeed}
-                onChangeName={setName}
-                onChangeDescription={setDescription}
-                validationResult={validationResult}
-                submitError={submitError}
-              />
-            )}
-          </div>
+        {/* Step Bar */}
+        <div className="step-bar" role="list" aria-label="Experiment creation steps">
+          {STEP_LABELS.map((label, i) => {
+            const idx = (i + 1) as Step;
+            const active = step === idx;
+            const completed = step > idx;
+            return (
+              <div
+                key={label}
+                role="listitem"
+                aria-current={active ? 'step' : undefined}
+                className={`step-item${active ? ' active' : ''}${completed ? ' completed' : ''}`}
+              >
+                <span className="step-num" aria-hidden="true">{completed ? '✓' : idx}</span>
+                <span>{label}</span>
+              </div>
+            );
+          })}
+        </div>
 
-          <div className="card-footer">
+        <Card className="mb-6">
+          <CardBody>
+            {step === 1 && (
+              <div>
+                <h2 className="mb-2">Choose Problem Family</h2>
+                <p className="text-secondary mb-6">
+                  Select an algorithmic problem family, then pick the greedy strategy and exact oracle.
+                </p>
+
+                <div className="problem-grid mb-6" role="radiogroup" aria-label="Problem family selection">
+                  {problems.map(p => (
+                    <div
+                      key={p.id}
+                      className={`problem-card${problemType === p.id ? ' selected' : ''}`}
+                      role="radio"
+                      aria-checked={problemType === p.id}
+                      tabIndex={0}
+                      onClick={() => {
+                        const ds = p.strategies.find(s => s.default)?.id ?? p.strategies[0]?.id ?? 'default';
+                        const doId = p.oracles.find(o => o.default)?.id ?? p.oracles[0]?.id ?? 'default';
+                        handleSelectProblem(p.id as ProblemType, ds, doId);
+                      }}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          const ds = p.strategies.find(s => s.default)?.id ?? p.strategies[0]?.id ?? 'default';
+                          const doId = p.oracles.find(o => o.default)?.id ?? p.oracles[0]?.id ?? 'default';
+                          handleSelectProblem(p.id as ProblemType, ds, doId);
+                        }
+                      }}
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <span className={`badge ${p.objective === 'MINIMIZE' ? 'badge-primary' : 'badge-success'}`}>
+                          {p.objective}
+                        </span>
+                        {problemType === p.id && <span className="badge badge-primary">Selected ✓</span>}
+                      </div>
+                      <h3 className="mb-1">{p.name}</h3>
+                      <p className="text-secondary text-sm">{p.description}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {selectedProblem && (
+                  <div className="solution-grid">
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="strategy-select">Greedy Strategy</label>
+                      <span className="form-hint">Heuristic under investigation</span>
+                      <select
+                        id="strategy-select"
+                        className="select"
+                        value={strategyId}
+                        onChange={e => setStrategyId(e.target.value)}
+                      >
+                        {selectedProblem.strategies.map(s => (
+                          <option key={s.id} value={s.id}>{s.name}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="oracle-select">Ground-Truth Oracle</label>
+                      <span className="form-hint">Independent exact verification algorithm</span>
+                      <select
+                        id="oracle-select"
+                        className="select"
+                        value={oracleId}
+                        onChange={e => setOracleId(e.target.value)}
+                      >
+                        {selectedProblem.oracles.map(o => (
+                          <option key={o.id} value={o.id}>{o.name} [{o.confidence}]</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {step === 2 && (
+              <div>
+                <h2 className="mb-2">Configure Search Space Bounds</h2>
+                <p className="text-secondary mb-6">
+                  All bounds are validated inline and enforced strictly by the Spring Boot validator and C++20 engine.
+                </p>
+
+                <div className="problem-grid">
+                  {spaceFields.map(f => {
+                    const fieldMin = f.key === 'time_range' ? 0 : 1;
+                    const errMsg = spaceErrors[f.key];
+                    return (
+                      <div key={f.key} className="card">
+                        <div className="card-body">
+                          <label className="form-label">{f.label}</label>
+                          <p className="form-hint mb-3">{f.hint}</p>
+                          <div className="flex gap-3 items-center">
+                            <div className="form-group" style={{ flex: 1 }}>
+                              <label className="form-hint" htmlFor={`${f.key}-min`}>Min</label>
+                              <input
+                                id={`${f.key}-min`}
+                                type="number"
+                                className={`input mono${errMsg ? ' invalid' : ''}`}
+                                value={searchSpace[f.key]?.min ?? fieldMin}
+                                min={fieldMin}
+                                onChange={e => {
+                                  const parsed = parseInt(e.target.value, 10);
+                                  handleSpaceUpdate(f.key, 'min', Number.isNaN(parsed) ? fieldMin : Math.max(fieldMin, parsed));
+                                }}
+                              />
+                            </div>
+                            <span className="text-tertiary" style={{ marginTop: 18 }}>–</span>
+                            <div className="form-group" style={{ flex: 1 }}>
+                              <label className="form-hint" htmlFor={`${f.key}-max`}>Max</label>
+                              <input
+                                id={`${f.key}-max`}
+                                type="number"
+                                className={`input mono${errMsg ? ' invalid' : ''}`}
+                                value={searchSpace[f.key]?.max ?? 10}
+                                min={searchSpace[f.key]?.min ?? fieldMin}
+                                onChange={e => {
+                                  const parsed = parseInt(e.target.value, 10);
+                                  handleSpaceUpdate(f.key, 'max', Number.isNaN(parsed) ? fieldMin : Math.max(fieldMin, parsed));
+                                }}
+                              />
+                            </div>
+                          </div>
+                          {errMsg && <div className="form-error mt-4" role="alert">{errMsg}</div>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {step === 3 && (
+              <div>
+                <h2 className="mb-2">Search Mode, Strategy &amp; Resource Bounds</h2>
+                <p className="text-secondary mb-6">
+                  Select termination criteria, candidate generation strategy, and reproducibility seed.
+                </p>
+
+                <h3 className="mb-3">Search Mode</h3>
+                <div className="mode-grid mb-6" role="radiogroup" aria-label="Search mode">
+                  {modes.map(m => (
+                    <div
+                      key={m}
+                      className={`mode-card${mode === m ? ' selected' : ''}`}
+                      role="radio"
+                      aria-checked={mode === m}
+                      tabIndex={0}
+                      onClick={() => setMode(m)}
+                      onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setMode(m))}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <code className="mono font-bold">{m}</code>
+                        {mode === m && <span className="badge badge-primary">✓</span>}
+                      </div>
+                      <p className="text-secondary text-sm">{SEARCH_MODE_INFO[m].description}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <h3 className="mb-3">Search Strategy</h3>
+                <div className="mode-grid mb-6" role="radiogroup" aria-label="Search strategy">
+                  {strategies.map(s => (
+                    <div
+                      key={s}
+                      className={`mode-card${strategy === s ? ' selected' : ''}`}
+                      role="radio"
+                      aria-checked={strategy === s}
+                      tabIndex={0}
+                      onClick={() => setStrategy(s)}
+                      onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setStrategy(s))}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <code className="mono font-bold">{s}</code>
+                        {strategy === s && <span className="badge badge-primary">✓</span>}
+                      </div>
+                      <p className="text-secondary text-sm">{SEARCH_STRATEGY_INFO[s].description}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <h3 className="mb-3">Resource Limits &amp; Seed</h3>
+                <div className="quick-grid">
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="max-candidates">Max Candidates</label>
+                    <span className="form-hint">1 to 100,000 instances</span>
+                    <input
+                      id="max-candidates"
+                      type="number"
+                      className="input mono"
+                      value={maxCandidates}
+                      min={1}
+                      max={100000}
+                      onChange={e => setMaxCandidates(parseInt(e.target.value, 10) || 1000)}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="max-time">Max Time (ms)</label>
+                    <span className="form-hint">100 to 30,000 ms</span>
+                    <input
+                      id="max-time"
+                      type="number"
+                      className="input mono"
+                      value={maxTimeMs}
+                      min={100}
+                      max={30000}
+                      onChange={e => setMaxTimeMs(parseInt(e.target.value, 10) || 5000)}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="random-seed">Random Seed</label>
+                    <span className="form-hint">Fixed seed = deterministic digests</span>
+                    <input
+                      id="random-seed"
+                      type="number"
+                      className="input mono"
+                      value={randomSeed}
+                      onChange={e => setRandomSeed(parseInt(e.target.value, 10) || 42)}
+                    />
+                  </div>
+                </div>
+
+                {limitErrors.length > 0 && (
+                  <div className="alert alert-danger mt-4" role="alert">
+                    <span className="alert-icon" aria-hidden="true">⛔</span>
+                    <div className="alert-content text-sm">
+                      {limitErrors.map((e, idx) => <div key={idx}>{e}</div>)}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {step === 4 && (
+              <div>
+                <h2 className="mb-2">Review &amp; Launch Experiment</h2>
+                <p className="text-secondary mb-6">
+                  Name this experiment, inspect the parameter matrix and API payload, and run it through the backend supervisor.
+                </p>
+
+                <div className="solution-grid mb-6">
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="exp-name">
+                      Experiment Name <span style={{ color: 'var(--color-danger)' }}>*</span>
+                    </label>
+                    <input
+                      id="exp-name"
+                      type="text"
+                      className={`input${!name.trim() && submitError ? ' invalid' : ''}`}
+                      value={name}
+                      onChange={e => setName(e.target.value)}
+                      placeholder="e.g. Coin Change Break on 3-Coin System"
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="exp-desc">Description (optional)</label>
+                    <input
+                      id="exp-desc"
+                      type="text"
+                      className="input"
+                      value={description}
+                      onChange={e => setDescription(e.target.value)}
+                      placeholder="Brief notes about this experiment"
+                    />
+                  </div>
+                </div>
+
+                <div className="metric-grid mb-6">
+                  <StatTile
+                    label="Estimated Cardinality"
+                    value={formatNumber(validationEstimate.estimated_space_size)}
+                    note="Analytic range product"
+                  />
+                  <StatTile
+                    label="Evaluation Budget"
+                    value={formatNumber(maxCandidates)}
+                    note={`Timeout ceiling ${(maxTimeMs / 1000).toFixed(1)}s`}
+                  />
+                  <StatTile
+                    label="Seed"
+                    value={randomSeed}
+                    tone="primary"
+                    note="SHA-256 integrity tracked"
+                  />
+                </div>
+
+                <Card className="mb-4">
+                  <CardHeader><h3>Configuration Matrix</h3></CardHeader>
+                  <DataTable ariaLabel="Experiment configuration summary">
+                    <tbody>
+                      <tr>
+                        <td className="text-secondary text-sm">Problem Family</td>
+                        <td className="font-semibold">{selectedProblem?.name ?? problemType}</td>
+                      </tr>
+                      <tr>
+                        <td className="text-secondary text-sm">Strategy / Oracle</td>
+                        <td className="mono text-sm">{strategyId} vs {oracleId}</td>
+                      </tr>
+                      <tr>
+                        <td className="text-secondary text-sm">Search Mode / Strategy</td>
+                        <td className="mono text-sm">{mode} / {strategy}</td>
+                      </tr>
+                    </tbody>
+                  </DataTable>
+                </Card>
+
+                <CodeBlock label="POST /api/v1/experiments JSON Payload" code={requestPreview} />
+
+                {validationEstimate.warnings.length > 0 && (
+                  <div className="alert alert-counterexample mt-4" role="alert">
+                    <span className="alert-icon" aria-hidden="true">⚠</span>
+                    <div className="alert-content text-sm">
+                      {validationEstimate.warnings.map((w, i) => <div key={i}>{w}</div>)}
+                    </div>
+                  </div>
+                )}
+
+                {submitError && (
+                  <div className="alert alert-danger mt-4" role="alert">
+                    <span className="alert-icon" aria-hidden="true">⛔</span>
+                    <div className="alert-content text-sm">{submitError}</div>
+                  </div>
+                )}
+              </div>
+            )}
+          </CardBody>
+
+          <CardFooter>
             <div className="flex justify-between items-center">
               <div>
                 {step > 1 && (
-                  <button className="btn btn-secondary" onClick={handleBack} disabled={isSubmitting}>
+                  <button type="button" className="btn btn-secondary" onClick={handleBack} disabled={isSubmitting}>
                     ← Back
                   </button>
                 )}
@@ -829,6 +710,7 @@ export function NewExperimentPage() {
               <div className="flex gap-3">
                 {step < 4 ? (
                   <button
+                    type="button"
                     className="btn btn-primary"
                     onClick={handleNext}
                     disabled={
@@ -841,25 +723,19 @@ export function NewExperimentPage() {
                   </button>
                 ) : (
                   <button
+                    type="button"
                     id="submit-experiment"
                     className="btn btn-primary"
                     onClick={handleSubmit}
                     disabled={isSubmitting || !name.trim()}
                   >
-                    {isSubmitting ? (
-                      <>
-                        <span className="spinner" aria-hidden="true" />
-                        Launching…
-                      </>
-                    ) : (
-                      '▶ Run Experiment'
-                    )}
+                    {isSubmitting ? 'Launching…' : '▶ Run Experiment'}
                   </button>
                 )}
               </div>
             </div>
-          </div>
-        </div>
+          </CardFooter>
+        </Card>
       </div>
     </main>
   );

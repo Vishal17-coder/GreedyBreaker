@@ -19,6 +19,21 @@ import type {
   ApiError,
   ExperimentStatus,
   ProblemType,
+  ChatStatus,
+  ChatMessage,
+  ChatResponse,
+  AtmAuditRequest,
+  AtmAuditResponse,
+  ComplexityLabRequest,
+  ComplexityLabResponse,
+  CurrencyAuditResponse,
+  CurrencyRepairResponse,
+  RatioHuntRequest,
+  RatioHuntResponse,
+  ExplanationResponse,
+  CoinCertifyResponse,
+  MatroidCertifyRequest,
+  MatroidCertifyResponse,
 } from './types';
 
 const BASE_URL = '/api/v1';
@@ -66,7 +81,7 @@ export const problemsApi = {
   list: (): Promise<ProblemMetadata[]> => get('/problems'),
 
   /** GET /api/v1/problems/:id */
-  get: (id: string): Promise<ProblemMetadata> => get(`/problems/${id}`),
+  get: (id: string): Promise<ProblemMetadata> => get(`/problems/${encodeURIComponent(id)}`),
 };
 
 // --- Experiments API ------------------------------------------------------
@@ -78,34 +93,38 @@ export const experimentsApi = {
 
   /** POST /api/v1/experiments/:id/validate */
   validate: (id: string): Promise<ValidationResult> =>
-    post(`/experiments/${id}/validate`),
+    post(`/experiments/${encodeURIComponent(id)}/validate`),
 
   /** POST /api/v1/experiments/:id/run */
   run: (id: string): Promise<ExecutionResult> =>
-    post(`/experiments/${id}/run`),
+    post(`/experiments/${encodeURIComponent(id)}/run`),
 
   /** GET /api/v1/experiments/:id */
-  get: (id: string): Promise<ExperimentDetail> => get(`/experiments/${id}`),
+  get: (id: string): Promise<ExperimentDetail> => get(`/experiments/${encodeURIComponent(id)}`),
 
   /** GET /api/v1/experiments/:id/status */
   getStatus: (id: string): Promise<ExecutionStatus> =>
-    get(`/experiments/${id}/status`),
+    get(`/experiments/${encodeURIComponent(id)}/status`),
 
   /** GET /api/v1/experiments/:id/result */
   getResult: (id: string): Promise<ExecutionResult> =>
-    get(`/experiments/${id}/result`),
+    get(`/experiments/${encodeURIComponent(id)}/result`),
 
   /** GET /api/v1/experiments/:id/counterexamples */
   getCounterexample: (id: string): Promise<CounterexampleDTO> =>
-    get(`/experiments/${id}/counterexamples`),
+    get(`/experiments/${encodeURIComponent(id)}/counterexamples`),
 
   /** GET /api/v1/experiments/:id/forensics */
   getForensics: (id: string): Promise<ForensicReport> =>
-    get(`/experiments/${id}/forensics`),
+    get(`/experiments/${encodeURIComponent(id)}/forensics`),
+
+  /** GET /api/v1/experiments/:id/explanation */
+  getExplanation: (id: string): Promise<ExplanationResponse> =>
+    get(`/experiments/${encodeURIComponent(id)}/explanation`),
 
   /** POST /api/v1/experiments/:id/reproduce */
   reproduce: (id: string): Promise<ReproductionResult> =>
-    post(`/experiments/${id}/reproduce`),
+    post(`/experiments/${encodeURIComponent(id)}/reproduce`),
 
   /** GET /api/v1/experiments?status=...&problem_type=...&page=...&size=... */
   list: (params: {
@@ -128,6 +147,48 @@ export const experimentsApi = {
   },
 };
 
+export const chatApi = {
+  /** GET /api/v1/chat/status */
+  getStatus: (): Promise<ChatStatus> => get('/chat/status'),
+
+  /** POST /api/v1/chat */
+  ask: (experimentId: string, messages: ChatMessage[]): Promise<ChatResponse> =>
+    post('/chat', { experimentId, messages }),
+};
+
+export const certifierApi = {
+  /** POST /api/v1/certify/coin-system */
+  certifyCoinSystem: (denominations: number[]): Promise<CoinCertifyResponse> =>
+    post('/certify/coin-system', { denominations }),
+
+  /** POST /api/v1/certify/matroid */
+  certifyMatroid: (req: MatroidCertifyRequest): Promise<MatroidCertifyResponse> =>
+    post('/certify/matroid', req),
+};
+
+export const cashMachineApi = {
+  /** GET /api/v1/currencies/audit */
+  auditCurrencies: (): Promise<CurrencyAuditResponse> => get('/currencies/audit'),
+
+  /** POST /api/v1/currencies/repair */
+  repairCurrency: (denominations: number[]): Promise<CurrencyRepairResponse> =>
+    post('/currencies/repair', { denominations }),
+
+  /** POST /api/v1/atm/audit */
+  auditAtm: (req: AtmAuditRequest): Promise<AtmAuditResponse> =>
+    post('/atm/audit', req),
+};
+
+export const labsApi = {
+  /** POST /api/v1/labs/ratio-hunt */
+  ratioHunt: (req: RatioHuntRequest): Promise<RatioHuntResponse> =>
+    post('/labs/ratio-hunt', req),
+
+  /** POST /api/v1/labs/complexity */
+  complexityLab: (req: ComplexityLabRequest): Promise<ComplexityLabResponse> =>
+    post('/labs/complexity', req),
+};
+
 // --- Error helpers --------------------------------------------------------
 
 export function isApiError(err: unknown): err is ApiError {
@@ -136,7 +197,18 @@ export function isApiError(err: unknown): err is ApiError {
 
 export function getErrorMessage(err: unknown): string {
   if (isApiError(err)) {
-    return err.detail || `Request failed with status ${err.status}`;
+    const fieldErrors = Array.isArray(err.errors) && err.errors.length > 0
+      ? ` ${err.errors.join('; ')}`
+      : '';
+    return `${err.detail || `Request failed with status ${err.status}`}${fieldErrors}`;
+  }
+  if (typeof err === 'object' && err !== null && 'validation_errors' in err) {
+    const valErrs = (err as { validation_errors?: Array<{ field?: string; message?: string }> }).validation_errors;
+    if (Array.isArray(valErrs) && valErrs.length > 0) {
+      return valErrs
+        .map((item) => (item.field ? `${item.field}: ${item.message ?? 'invalid'}` : (item.message ?? 'invalid')))
+        .join('; ');
+    }
   }
   if (err instanceof Error) {
     return err.message;

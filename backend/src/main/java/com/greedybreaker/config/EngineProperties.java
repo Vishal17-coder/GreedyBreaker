@@ -4,15 +4,19 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 @Configuration
 @ConfigurationProperties(prefix = "greedybreaker.engine")
 public class EngineProperties {
 
     /**
-     * Path to the C++ greedybreaker_cli binary.
+     * Explicit path to the C++ greedybreaker_cli binary (or empty for OS-aware auto-resolution).
+     * Can be set via GREEDYBREAKER_ENGINE_PATH or greedybreaker.engine.binary-path.
      */
-    private String binaryPath = "../engine/build/bin/greedybreaker_cli.exe";
+    private String binaryPath = "";
 
     /**
      * Default execution timeout in milliseconds.
@@ -44,23 +48,40 @@ public class EngineProperties {
     public void setMaxDurationLimitMs(long maxDurationLimitMs) { this.maxDurationLimitMs = maxDurationLimitMs; }
 
     /**
-     * Resolves the executable path, checking both relative paths and fallback locations.
+     * Resolves the executable path from explicit configuration/environment or OS-aware default paths.
      */
     public String resolveBinaryPath() {
-        File file = new File(binaryPath);
-        if (file.exists() && file.isFile()) {
-            return file.getAbsolutePath();
+        String configured = binaryPath;
+        if (configured == null || configured.isBlank()) {
+            configured = System.getenv("GREEDYBREAKER_ENGINE_PATH");
         }
-        // Fallback 1: check relative from workspace root
-        File rootFile = new File("engine/build/bin/greedybreaker_cli.exe");
-        if (rootFile.exists() && rootFile.isFile()) {
-            return rootFile.getAbsolutePath();
+        if (configured != null && !configured.isBlank()) {
+            File explicit = new File(configured.trim());
+            return explicit.exists() ? explicit.getAbsolutePath() : configured.trim();
         }
-        // Fallback 2: check relative from backend dir
-        File backendRel = new File("../engine/build/bin/greedybreaker_cli.exe");
-        if (backendRel.exists() && backendRel.isFile()) {
-            return backendRel.getAbsolutePath();
+
+        boolean isWindows = System.getProperty("os.name", "")
+                .toLowerCase(Locale.ROOT)
+                .contains("win");
+        String binName = isWindows ? "greedybreaker_cli.exe" : "greedybreaker_cli";
+
+        List<String> candidates = new ArrayList<>();
+        if (!isWindows) {
+            candidates.add("../engine/build-linux/bin/" + binName);
+            candidates.add("engine/build-linux/bin/" + binName);
         }
-        return binaryPath;
+        candidates.add("../engine/build/bin/" + binName);
+        candidates.add("engine/build/bin/" + binName);
+        if (!isWindows) {
+            candidates.add("/app/bin/" + binName);
+        }
+
+        for (String candidate : candidates) {
+            File f = new File(candidate);
+            if (f.exists() && f.isFile()) {
+                return f.getAbsolutePath();
+            }
+        }
+        return "../engine/build/bin/" + binName;
     }
 }

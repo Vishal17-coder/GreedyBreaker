@@ -158,6 +158,13 @@ inline void from_json(const nlohmann::json& j, GreedyResult& r) {
 }
 
 // OracleResult
+inline double read_double_or_default(const nlohmann::json& j, const char* key, double fallback) {
+    if (!j.contains(key)) return fallback;
+    const auto& v = j.at(key);
+    if (v.is_null()) return std::numeric_limits<double>::infinity();
+    return v.get<double>();
+}
+
 inline void to_json(nlohmann::json& j, const OracleResult& r) {
     j = nlohmann::json{
         {"confidence", r.confidence},
@@ -171,7 +178,7 @@ inline void to_json(nlohmann::json& j, const OracleResult& r) {
 
 inline void from_json(const nlohmann::json& j, OracleResult& r) {
     r.confidence = j.value("confidence", OracleConfidence::EXACT);
-    r.optimal_value = j.value("optimal_value", 0.0);
+    r.optimal_value = read_double_or_default(j, "optimal_value", 0.0);
     r.solution_description = j.value("solution_description", "");
     if (j.contains("items_selected")) {
         r.items_selected = j.at("items_selected").get<std::vector<int64_t>>();
@@ -199,11 +206,12 @@ inline void to_json(nlohmann::json& j, const VerificationResult& r) {
 inline void from_json(const nlohmann::json& j, VerificationResult& r) {
     r.status = j.value("status", VerificationStatus::OPTIMAL);
     r.is_counterexample = j.value("is_counterexample", false);
-    r.greedy_value = j.value("greedy_value", 0.0);
-    r.optimal_value = j.value("optimal_value", 0.0);
-    r.absolute_gap = j.value("absolute_gap", 0.0);
-    r.relative_gap = j.value("relative_gap", 1.0);
-    r.failure_percent = j.value("failure_percent", 0.0);
+    r.greedy_value = read_double_or_default(j, "greedy_value", 0.0);
+    r.optimal_value = read_double_or_default(j, "optimal_value", 0.0);
+    r.absolute_gap = read_double_or_default(j, "absolute_gap", 0.0);
+    r.relative_gap = read_double_or_default(j, "relative_gap", 1.0);
+    r.failure_percent = j.contains("failure_percent") && j.at("failure_percent").is_number()
+        ? j.at("failure_percent").get<double>() : 0.0;
     r.summary = j.value("summary", "");
 }
 

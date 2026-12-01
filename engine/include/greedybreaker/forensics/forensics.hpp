@@ -50,6 +50,17 @@ public:
         const core::GreedyResult& greedy,
         const core::OracleResult& oracle,
         const core::VerificationResult& verification,
+        const std::string& minimality_status = "Unchecked",
+        const std::string& greedy_strategy = ""
+    );
+
+    // Re-runs greedy, exact oracle, and verification on instance_json (typically the minimized witness)
+    // so the resulting ForensicReport strictly matches that instance.
+    [[nodiscard]] static ForensicReport analyze_instance(
+        const std::string& problem_type,
+        const nlohmann::json& instance_json,
+        const std::string& strategy_id,
+        const std::string& oracle_id,
         const std::string& minimality_status = "Unchecked"
     );
 };
