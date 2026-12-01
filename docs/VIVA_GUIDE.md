@@ -1,6 +1,6 @@
 # GreedyBreaker — Viva & Demo Guide
 
-> **Grounded Strictly in Verified Features:** Every route, command, dataset, and test count below matches the verified `extraordinary-v3` codebase and Linux Docker test results (`79` engine, `52` backend, `25` frontend).
+> **Grounded Strictly in Verified Features:** Every route, command, dataset, and test count below matches the verified `extraordinary-v3` codebase and Linux Docker test results (`82` engine, `53` backend, `26` frontend).
 
 ---
 
@@ -9,11 +9,12 @@
 1. Confirm Docker Desktop / daemon is running cleanly.
 2. Start full stack from repo root with:
    ```bash
-   docker compose up -d --build
+   ./start.sh        # Linux / macOS (use 'bash start.sh' on Windows Git Bash / WSL)
    ```
+   *(Flags: `--no-build` reuses existing image, `--open` launches browser; stop with `./stop.sh`, or `./stop.sh --purge --yes` to delete the persistent DB volume.)*
    Wait for `/api/v1/health` (`{"status":"UP","engine":"UP","database":"UP"}`). AI chat remains **off by default** (`GREEDYBREAKER_CHAT_ENABLED=false`) — zero API keys or external network calls needed.
 3. Open `http://localhost:8080` in Chrome/Edge (note: pre-verify persistent H2 volume `greedybreaker_db` if resetting state via `docker compose down -v`).
-4. Keep `scripts/test-linux.ps1` / `scripts/test-linux.sh` ready as offline proof of the 156 automated checks (`79 + 52 + 25`).
+4. Keep `scripts/test-linux.ps1` / `scripts/test-linux.sh` ready as offline proof of the 161 automated checks (`82 + 53 + 26`).
 
 ---
 
@@ -29,7 +30,7 @@
   - **Coin Certifier:** Certify `{1, 5, 10, 25}` -> `CANONICAL` via full Kozen-Zaks bound `< 35`. Switch to `{1, 3, 4}` -> `NON_CANONICAL` with counterexample `6` (`4+1+1` vs `3+3`).
   - **Matroid Certifier:** Run `3-Edge Path Matchings` -> fails Exchange Axiom (`A={e2}`, `B={e1,e3}`), constructs witness weights `[k+1, k+2, k+1]` forcing greedy `3` vs optimal `4`, alongside 25 random trials and `Graphic Matroid K4` (`MATROID`, `100%` trial agreement).
 - **2:45–3:45 — Cash Machine & World Currency Lab (`/cash-machine`):**
-  - **World Currencies:** Inspect live Kozen-Zaks audit of `USD`, `EUR`, `INR`, `GBP`, `JPY` (`CANONICAL`), historical `GBP_PRE_1971` (`NON_CANONICAL` at `48d`), and `SYNTH_134` — pointing out explicit `source` and `needs_verification: true` labels. Click **Repair System** on `{1,3,4}` -> adds `+2` yielding `{1,2,3,4}` (`CANONICAL`).
+  - **World Currencies:** Inspect live Kozen-Zaks audit of `USD`, `EUR`, `INR`, `GBP`, `JPY` (`CANONICAL`), historical `GBP_PRE_1971` (`NON_CANONICAL` at `48d`), and `SYNTH_134` — pointing out explicit central-bank/mint `source_name`, `reference_url`, `verification_date` (`2026-11-30`), and `exclusions`. Click **Repair System** on `{1,3,4}` -> adds `+2` yielding `{1,2,3,4}` (`CANONICAL`).
   - **ATM Simulator:** Click `Preset: 500×1, 200×3, 100×0 @ 600` -> shows `GREEDY_FAILS_OPTIMAL_EXISTS` (greedy takes `500` and stalls on `100`; bounded binary-split DP dispenses `3×200`), interactive trace replay, and seeded Monte Carlo customer-depletion chart.
 - **3:45–4:30 — Ratio Hunter, Complexity Lab & Failure Atlas (`/labs`, `/atlas`):**
   - On `/labs`, click **Compare Density vs 1/2-Approx (Knapsack)**: plain `value_density_descending` ratio climbs large while `density_or_best_item` never exceeds the `2.0x` ceiling line. Switch to **Empirical Complexity Lab** and run `knapsack_01` to inspect median/IQR log-log OLS slopes + caveats.
@@ -68,8 +69,8 @@
 9. **Q: How does bounded ATM exact DP stay fast?**
    **A:** `solve_bounded_atm_dp_all` (`atm_simulator.cpp`) applies binary-splitting (`1, 2, 4, ...` note bundles up to stock `counts[i]`) reducing $\sum u_i$ items to $\sum \lceil \log_2 u_i \rceil$ 0/1 bundles, solving all grid amounts up to `max_amount <= 50,000` in a single pass.
 
-10. **Q: Are the entries in `data/currencies.json` guaranteed accurate central-bank policy?**
-    **A:** We disclose provenance honestly: every record carries explicit `"source"` text and `"needs_verification": true`, surfaced in both `GET /api/v1/currencies/audit` JSON and the `CashMachineLabPage.tsx` UI badge. Also withdrawn fractional coins (e.g., INR paise) mean base-1 rupee units are clearly noted in `"minor_unit"`.
+10. **Q: How are the entries in `data/currencies.json` verified against central banks and mints?**
+    **A:** All 7 entries were audited (`2026-11-30`) against Federal Reserve / US Currency / US Mint, ECB, RBI, Bank of England / Royal Mint, Bank of Japan / Japan Mint, Royal Mint Museum + Pearson (2005), and Kozen & Zaks (1994), carrying explicit `source_name`, `reference_url`, `verification_date`, `exclusions`, and `needs_verification: false`. Subtle nuances—such as INR `50 paise` legal-tender status (up to `₹10`, `0.50 INR` integer scaling also verified `CANONICAL`), RBI's `₹2000` withdrawal (May 2023), US penny circulating-strike cessation (Nov 2025, `1c` still legal tender) + `$2` note, ECB `€500` cessation (April 2019), BOJ `¥2,000` note, and pre-1971 `1/4d`/`1/2d` exclusions—are documented directly in `exclusions`.
 
 11. **Q: How does `repair_coin_system` work and when can it return `NO_SINGLE_REPAIR_IN_RANGE`?**
     **A:** `repair_coin_system` tests candidate integer additions $d \in [2, \min(c_{n-1}+c_n, 250)]$ and returns the smallest $d$ for which `certify_coin_system` passes Kozen-Zaks (`{1,3,4}` -> `+2` -> `{1,2,3,4}`). Systems needing multiple new denominations or additions $> 250$ explicitly report `NO_SINGLE_REPAIR_IN_RANGE`.
@@ -81,7 +82,7 @@
     **A:** No—it computes an empirical **lower bound** via seeded random-restart hill-climbing (`labs.cpp`). UI and JSON both display explicit disclaimers (`"Empirical seeded hill-climbing lower bound on worst-case ratio; NOT a formal mathematical proof."`).
 
 14. **Q: Why use batching + median + IQR + caveats in `ComplexityLab` instead of raw single-run timers?**
-    **A:** Sub-microsecond greedy runs at small $N$ collide with OS timer granularity and scheduler jitter. `measure_median_and_iqr_ns` executes 2 warmup runs, batches up to 24 iterations per sample, computes median + IQR across `repeats`, and still warns explicitly about container CPU noise, caches, and coupled parameters ($W = 12N$, $T = 25K$).
+    **A:** Sub-microsecond greedy runs at small $N$ collide with OS timer granularity and scheduler jitter. `measure_timing_samples_ns` (`labs.cpp`) runs configurable `warmup_iterations` (`[0, 20]`, default `3`), batches inner calls (`4–24` greedy / `1–16` oracle) guarded by a volatile anti-optimization sink, computes R-7 interpolated `Q1`, median, `Q3`, and IQR across `repeats` (`[3, 30]`, default `7`) with SplitMix64 per-size deterministic seeding, reports regression validity (`reliable_regression` when `points >= 4` and $R^2 \ge 0.80$), `SHA-256 config_digest`, and environment metadata, while still explicitly warning about container CPU noise, caches, JVM IPC overhead, and coupled parameters ($W = 12N$, $T = \max(60, 25N)$).
 
 15. **Q: How does the Set Cover oracle solve optimally without greedy logic, and how did you verify it?**
     **A:** `SetCoverProblem::solve_exact_dp` (`set_cover.cpp`) runs unweighted BFS over covered universe bitmasks $0 \dots 2^U - 1$ (`U <= 20`). Because every edge adds 1 subset, the first arrival at `(1 << U) - 1` is mathematically guaranteed minimum cardinality. `test_set_cover.cpp` cross-checks `3,500` random instances directly against independent $2^M$ exhaustive enumeration.
@@ -93,7 +94,7 @@
     **A:** Capacity `C = 10`, items `[5, 4, 4, 3, 2, 2]` (total weight `20`): FFD and BFD sort descending and pack `5+4=9`, `4+3+2=9`, leaving `2` for **3 bins** (FF and NF also use 3 bins), whereas exact packing uses `{5, 3, 2}` and `{4, 4, 2}` in **2 bins** (`BinPackingTest.SixItemCap10BreaksNextFirstFfdAndBfdSimultaneously`).
 
 18. **Q: How does Delta-Debugging Minimization (`minimizer.cpp`) work?**
-    **A:** Starting from a verified counterexample, it iteratively tries deleting single coins / knapsack items / activities / Huffman symbols / Set Cover subsets / Bin Packing items and accepts a deletion only when `core::verify(objective, greedy, oracle).is_counterexample` remains `true` (and feasibility is preserved), achieving a verified **1-minimal** witness.
+    **A:** Starting from a verified counterexample, it iteratively tries deleting single coins / knapsack items / activities / Huffman symbols / Set Cover subsets / Bin Packing items (and shrinks `target`/denominations in `coin_change` and `capacity` in `knapsack_01` / integer `fractional_knapsack`) and accepts a reduction only when `core::verify(objective, greedy, oracle).is_counterexample` remains `true` (and feasibility holds), achieving a verified **1-minimal** witness under those reductions.
 
 19. **Q: Why run Forensics *after* Minimization rather than on the initial candidate?**
     **A:** Minimization strips irrelevant decoy items first, so `ForensicAnalyzer::analyze` (`forensics.cpp`) localizes the exact divergence step on the compact minimal witness (`ForensicsTest.ForensicReportMatchesMinimizedInstanceNotUnminimizedCandidate`).
@@ -114,4 +115,4 @@
     **A:** Every new route (`/certify/*`, `/currencies/*`, `/atm/audit`, `/labs/*`, `/health`, `/chat/*`, `/explanation`) is purely additive. Engine JSON keeps `"schema_version": "2.0"` while routing legacy omitted `"command"` payloads to `"search"`, and `SearchCoverage` retains `"RANDOMIZED_SAMPLE"` as a backward-compatible read alias mapping cleanly onto `SAMPLED`.
 
 25. **Q: What could not be completed or verified dynamically, and where is it documented?**
-    **A:** `docs/DEVIATIONS.md` logs every boundary honestly: Pearson $O(n^3)$ coin test omitted (Kozen-Zaks handles `<= 50,000`), exact DP/BFS size ceilings (`U <= 20`, `N <= 16` Bin Packing, `N <= 14` Huffman, `n <= 12` Matroids), empirical Complexity Lab/Ratio Hunter non-proof disclaimers, `data/currencies.json` `needs_verification: true`, deferred custom Whitelist DSL / Weighted Interval Scheduling & TSP stretch items, and `.github/workflows/ci.yml` pending remote GitHub Actions execution.
+    **A:** `docs/DEVIATIONS.md` logs every boundary honestly: Pearson $O(n^3)$ coin test omitted (Kozen-Zaks handles `<= 50,000`), exact DP/BFS size ceilings (`U <= 20`, `N <= 16` Bin Packing, `N <= 14` Huffman, `n <= 12` Matroids), empirical Complexity Lab/Ratio Hunter non-proof disclaimers, `data/currencies.json` central-bank exclusions & scaling scopes, deferred custom Whitelist DSL / Weighted Interval Scheduling & TSP stretch items, and `.github/workflows/ci.yml` pending remote GitHub Actions execution.

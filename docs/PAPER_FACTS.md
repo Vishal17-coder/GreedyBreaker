@@ -40,17 +40,17 @@ Measured across source trees excluding build/dependency/VCS artifacts via PowerS
 
 ```powershell
 $mods = [ordered]@{ engine=@('engine\include','engine\src','engine\CMakeLists.txt'); engine_tests=@('engine\tests'); backend=@('backend\src\main','backend\pom.xml'); backend_tests=@('backend\src\test'); frontend=@('frontend\src'); docs=@('docs','README.md','CODE_REPORT.md') }
-foreach ($k in $mods.Keys) { $files = Get-ChildItem -Path $mods[$k] -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\(build|build-linux|build-win|target|target-linux|node_modules|\.git|dist)(\\|$)' }; $lines = ($files | Get-Content | Measure-Object -Line).Lines; Write-Output "$k : $($files.Count) files, $lines lines" }
+foreach ($k in $mods.Keys) { $files = Get-ChildItem -Path $mods[$k] -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\(build|build-linux|build-win|target|target-linux|node_modules|\.git|dist|screenshots)(\\|$)' }; $lines = ($files | Get-Content | Measure-Object -Line).Lines; Write-Output "$k : $($files.Count) files, $lines lines" }
 ```
 
 | Module | Scope | Files | Total Lines |
 | :--- | :--- | ---: | ---: |
-| `engine` | `engine/include`, `engine/src`, `engine/CMakeLists.txt` | 47 | 7,808 |
-| `engine_tests` | `engine/tests` | 16 | 1,859 |
-| `backend` | `backend/src/main`, `backend/pom.xml` | 75 | 4,893 |
-| `backend_tests` | `backend/src/test` | 22 | 2,103 |
-| `frontend` | `frontend/src` | 36 | 9,406 |
-| `docs` | `docs`, `README.md`, `CODE_REPORT.md` | 27 | 5,035 |
+| `engine` | `engine/include`, `engine/src`, `engine/CMakeLists.txt` | 47 | 8,184 |
+| `engine_tests` | `engine/tests` | 16 | 2,023 |
+| `backend` | `backend/src/main`, `backend/pom.xml` | 75 | 5,005 |
+| `backend_tests` | `backend/src/test` | 22 | 2,167 |
+| `frontend` | `frontend/src` | 36 | 9,855 |
+| `docs` | `docs`, `README.md`, `CODE_REPORT.md` (excl. screenshots) | 27 | 5,131 |
 
 ---
 
@@ -60,11 +60,11 @@ Executed cleanly in Docker (`engine-dev`, `maven:3.9-eclipse-temurin-21`, `node:
 
 | Layer | Command | Result | Elapsed / Details |
 | :--- | :--- | :--- | :--- |
-| **C++ Engine** | `ctest --output-on-failure` | **79 / 79 passed** (`0 failed`) | `Total Test time (real) = 7.06 sec` |
-| **Spring Boot Backend** | `./mvnw -B test` (vs Linux engine binary) | **52 / 52 passed** (`0 failed, 0 errors, 0 skipped`) | `Total time: 40.828 s` |
-| **Frontend Lint** | `oxlint` | **0 warnings, 0 errors** | `241ms` across `36` files (`116` rules, `18` threads) |
-| **Frontend Tests** | `vitest --run` | **8 / 8 files, 25 / 25 tests passed** | `Duration 3.04s` |
-| **Frontend Build** | `tsc -b && vite build` | **0 errors** | `47 modules transformed`, `built in 793ms`, JS bundle `416.29 kB` (`gzip: 119.48 kB`) |
+| **C++ Engine** | `ctest --output-on-failure` | **82 / 82 passed** (`0 failed`) | `Total Test time (real) = 10.29 sec` |
+| **Spring Boot Backend** | `./mvnw -B test` (vs Linux engine binary) | **53 / 53 passed** (`0 failed, 0 errors, 0 skipped`) | `Total time: 40.012 s` |
+| **Frontend Lint** | `oxlint` | **0 warnings, 0 errors** | `234ms` across `36` files (`116` rules, `18` threads) |
+| **Frontend Tests** | `vitest --run` | **8 / 8 files, 26 / 26 tests passed** | `Duration 2.95s` |
+| **Frontend Build** | `tsc -b && vite build` | **0 errors** | `47 modules transformed`, `built in 886ms`, JS bundle `423.84 kB` (`gzip: 121.31 kB`) |
 
 ---
 
@@ -102,7 +102,7 @@ Executed cleanly in Docker (`engine-dev`, `maven:3.9-eclipse-temurin-21`, `node:
 | `[1, 3, 4]` | `NON_CANONICAL` | `7` | `6` | `6` | `[4, 1, 1]` (3) vs `[3, 3]` (2) |
 | `[1, 5, 10, 25]` | `CANONICAL` | `35` | `34` | `null` | Exact for all $a \in [1, 34]$ |
 
-### Full Currency Audit (`GET /api/v1/currencies/audit`, `stats_checked_range = 2000`, all entries `needs_verification: true`)
+### Full Currency Audit (`GET /api/v1/currencies/audit`, `stats_checked_range = 2000`; initial T4 snapshot ran with `needs_verification: true` prior to adding `USD` `$2 = 200` and `JPY` `¥2,000 = 2000`; re-verified `2026-11-30` with `needs_verification: false` via `AtmAndCurrencyControllerTest` & `AtmCurrencyTest.VerifiedWorldCurrenciesAndScalingVariantsAuditViaRouter`, yielding identical Kozen-Zaks bounds and verdicts)
 
 | Code | Name | Verdict | Kozen-Zaks Bound | Amounts Checked | Smallest CX | Greedy vs Optimal @ CX | Failed Amounts (`1..2000`) | Avg Extra Coins | Max Extra Coins |
 | :--- | :--- | :--- | ---: | ---: | ---: | :--- | ---: | ---: | ---: |
@@ -178,18 +178,20 @@ Executed cleanly in Docker (`engine-dev`, `maven:3.9-eclipse-temurin-21`, `node:
 
 ---
 
-## (i) Complexity Lab Scaling (`POST /api/v1/labs/complexity`, `repeats = 7`, `seed = 42`)
+## (i) Complexity Lab Scaling (`POST /api/v1/labs/complexity` / CLI `complexity_lab`, `warmup_iterations = 3`, `repeats = 7`, `seed = 42`)
+
+Environment reported by C++ kernel: `Intel(R) Core(TM) Ultra 5 125H` (`18` logical CPUs), `Linux 6.6.114.1-microsoft-standard-WSL2` (`containerized: true`), `GNU g++ 14.4.0`, `C++20`, `Release (-O3 -DNDEBUG)`, `std::chrono::steady_clock`.
 
 Engine disclosure returned on every response:
 > *"Empirical log-log OLS slopes reflect container CPU scheduling, caches, constant factors, and secondary inputs (e.g. capacity W or target T); they illustrate scaling empirically and are NOT a formal asymptotic proof."*
 
-| Problem | Greedy Strategy vs Exact Oracle | Greedy OLS Slope ($R^2$) | Oracle OLS Slope ($R^2$) | Median Timings `(N, greedy_us, oracle_us)` |
-| :--- | :--- | :---: | :---: | :--- |
-| `knapsack_01` | `value_density_descending` vs `dp_exact` ($W=12N$) | `0.9889` (`0.9990`) | `1.7066` (`0.9959`) | `(8, 10.45, 1.15)`, `(16, 23.30, 3.28)`, `(32, 43.24, 8.64)`, `(64, 87.45, 30.35)`, `(128, 174.11, 110.74)`, `(256, 329.29, 425.80)` |
-| `coin_change` | `largest_denomination_first` vs `dp_exact` ($T=\max(60, 25N)$) | `0.6138` (`0.5826`) | `1.5354` (`0.9944`) | `(4, 6.21, 0.99)`, `(6, 6.29, 1.60)`, `(8, 13.61, 2.79)`, `(12, 21.27, 5.01)`, `(16, 13.09, 7.27)`, `(20, 14.16, 12.02)` |
-| `activity_selection` | `earliest_finish_time` vs `dp_exact` | `0.7944` (`0.9927`) | `0.8888` (`0.9155`) | `(16, 14.14, 0.95)`, `(32, 31.27, 1.31)`, `(64, 48.92, 2.04)`, `(128, 82.97, 2.99)`, `(256, 130.89, 6.32)`, `(512, 254.34, 25.55)` |
-| `fractional_knapsack` | `value_density_descending` vs `continuous_lp_exact` | `1.0661` (`0.9873`) | `1.2541` (`0.9799`) | `(16, 18.66, 5.00)`, `(32, 31.36, 11.82)`, `(64, 64.84, 49.22)`, `(128, 134.43, 84.29)`, `(256, 409.45, 204.79)`, `(512, 608.78, 356.26)` |
-| `huffman_coding` | `shannon_fano` vs `subset_dp_exact` ($O(3^N)$, $N \le 12$) | `1.0265` (`0.9956`) | `7.1886` (`0.9504`) | `(4, 1.08, 0.23)`, `(6, 1.59, 1.01)`, `(8, 2.18, 8.75)`, `(10, 2.62, 77.05)`, `(12, 3.41, 649.19)` |
+| Problem | Greedy Strategy vs Exact Oracle | Greedy OLS Slope ($R^2$) | Oracle OLS Slope ($R^2$) | Config Digest Prefix | Median & IQR `(N, g_med_us [iqr], o_med_us [iqr])` |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `knapsack_01` | `value_density_descending` vs `dp_exact` ($W=12N$) | `1.0084` (`0.9894`) | `1.6792` (`0.9982`) | `b87981a54a59f3da` | `(8, 10.86 [0.06], 1.23 [0.04])`, `(16, 25.09 [2.71], 3.21 [0.10])`, `(32, 49.66 [2.89], 10.42 [1.37])`, `(64, 126.65 [24.88], 33.71 [1.46])`, `(128, 194.10 [105.39], 109.16 [0.37])`, `(256, 351.82 [39.74], 405.81 [11.95])` |
+| `coin_change` | `largest_denomination_first` vs `dp_exact` ($T=\max(60, 25N)$) | `0.9862` (`0.8064`) | `1.4157` (`0.9705`) | `46a0649d495c6db3` | `(4, 4.91 [0.09], 1.11 [0.01])`, `(6, 9.80 [0.38], 2.07 [0.29])`, `(8, 20.36 [3.82], 4.02 [0.53])`, `(12, 12.98 [2.97], 4.80 [0.14])`, `(16, 22.82 [2.03], 7.44 [0.71])`, `(20, 31.36 [1.29], 12.85 [0.75])` |
+| `activity_selection` | `earliest_finish_time` vs `dp_exact` | `0.8783` (`0.9901`) | `0.9686` (`0.9725`) | `692a43b7dea3b487` | `(16, 14.56 [1.06], 0.55 [0.02])`, `(32, 21.12 [2.56], 1.07 [0.04])`, `(64, 53.48 [11.62], 2.12 [0.27])`, `(128, 77.56 [6.86], 2.84 [1.01])`, `(256, 152.00 [30.03], 6.30 [0.21])`, `(512, 293.35 [12.15], 19.70 [5.85])` |
+| `fractional_knapsack` | `value_density_descending` vs `continuous_lp_exact` | `1.0175` (`0.9982`) | `1.0926` (`0.9625`) | `887c9a851d8ed358` | `(16, 18.15 [2.88], 7.94 [0.33])`, `(32, 33.40 [3.77], 18.05 [0.69])`, `(64, 75.79 [3.35], 34.86 [1.07])`, `(128, 134.89 [2.83], 57.03 [10.51])`, `(256, 286.91 [5.48], 271.09 [71.53])`, `(512, 620.08 [25.09], 283.92 [21.40])` |
+| `huffman_coding` | `shannon_fano` vs `subset_dp_exact` ($O(3^N)$, $N \le 12$) | `1.1786` (`0.9872`) | `7.0575` (`0.9478`) | `671381300b2a9d77` | `(4, 1.21 [0.01], 0.27 [0.01])`, `(6, 2.05 [0.13], 1.06 [0.01])`, `(8, 2.49 [0.01], 9.08 [0.49])`, `(10, 3.50 [0.06], 79.63 [0.44])`, `(12, 4.63 [0.62], 628.87 [14.10])` |
 
 ---
 
@@ -225,8 +227,8 @@ Every witness below was produced end-to-end via `/api/v1/experiments` -> `/valid
 
 Full details are maintained in [DEVIATIONS.md](DEVIATIONS.md). Key verified boundaries:
 1. **Exact Oracle Size Ceilings:** `huffman_coding` `subset_dp_exact` is exact for $N \le 14$; `knapsack_01` `dp_exact` scales rational weights within `W_scaled <= 250,000` and `5,000,000` DP cells (falling back to exact subset search for $N \le 16$, or conservative-rounding `APPROXIMATION` above bounds; `exhaustive_exact` capped at $N \le 20$); `set_cover` `subset_dp_exact` is exact for $U \le 20$; `bin_packing` `held_karp_exact` is exact for $N \le 16$ (`exhaustive_exact` $N \le 10$). Above exact bounds, oracles explicitly report `APPROXIMATION` and `core::verify()` never certifies false counterexamples.
-2. **Certifier Bounds:** `certify_coin` supports `denominations.size() <= 25` and `max_denomination <= 10,000` via exact Kozen-Zaks bounded DP (Pearson's $O(n^3)$ test is omitted). `certify_matroid` checks explicit bitmask families up to $n \le 12$ ($4,096$ subsets).
+2. **Certifier Bounds:** `certify_coin` supports `denominations.size() <= 25` and `max_denomination <= 50,000` via exact Kozen-Zaks bounded DP (Pearson's $O(n^3)$ test is omitted). `certify_matroid` checks explicit bitmask families up to $n \le 12$ ($4,096$ subsets).
 3. **Repair & ATM Bounds:** `repair_coin` searches single integer additions $d \in [2, \min(c_{n-1}+c_n, 250)]$. `atm_audit` Monte Carlo simulates `1..8` uniform random draws from the configured amount grid.
-4. **Currency Dataset Verification:** Every record in [data/currencies.json](../data/currencies.json) carries `"needs_verification": true` until manually checked against central-bank circulars.
+4. **Currency Dataset Verification:** All 7 records in [data/currencies.json](../data/currencies.json) were audited on `2026-11-30` against primary central-bank, mint, and archival/literature references (`source_name`, `reference_url`, `verification_date`, `exclusions`, `"needs_verification": false`).
 5. **Windows Smart App Control & Digest Semantics:** Unsigned freshly built C++/Node native binaries are blocked on Smart App Control Windows hosts; Docker Linux containers provide the canonical build/test runtime. `integrity_hash` and `result_digest` are unkeyed SHA-256 canonical JSON integrity digests, not asymmetric digital signatures.
 6. **CI & Deferred Stretch Items:** [ci.yml](../.github/workflows/ci.yml) mirrors `scripts/test-linux.sh` locally but has not yet executed on remote GitHub Actions runners; custom heuristic DSL and additional TSP/WIS families remain deferred.

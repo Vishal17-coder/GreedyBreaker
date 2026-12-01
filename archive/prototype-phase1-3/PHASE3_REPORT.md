@@ -212,7 +212,7 @@ This demonstrates empirical validity while adhering to strict academic integrity
 Execution output from `ctest --test-dir engine/build -C Release`:
 
 ```text
-Test project C:/Users/Vishal/OneDrive/Desktop/GreedyBreaker/engine/build
+Test project <repo>/engine/build
       Start  1: ProblemRegistryTest.RegistrySlugAndStringMapping
  1/80 Test  #1: ProblemRegistryTest.RegistrySlugAndStringMapping .................   Passed    0.06 sec
       Start  2: GenericMetricsTest.MinimizationVsMaximizationFormulation
