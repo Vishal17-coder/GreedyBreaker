@@ -56,15 +56,15 @@ foreach ($k in $mods.Keys) { $files = Get-ChildItem -Path $mods[$k] -Recurse -Fi
 
 ## (d) Full Linux Verification Suite (`scripts/test-linux.ps1`)
 
-Executed cleanly in Docker (`engine-dev`, `maven:3.9-eclipse-temurin-21`, `node:22-bookworm-slim`) after all code and `start.sh`/`stop.sh` changes:
+Executed cleanly in Docker (`engine-dev`, `maven:3.9-eclipse-temurin-21`, `node:22-bookworm-slim`) after all code and security hardening changes on `extraordinary-v3`:
 
 | Layer | Command | Result | Elapsed / Details |
 | :--- | :--- | :--- | :--- |
-| **C++ Engine** | `ctest --output-on-failure` | **82 / 82 passed** (`0 failed`) | `Total Test time (real) = 10.29 sec` |
-| **Spring Boot Backend** | `./mvnw -B test` (vs Linux engine binary) | **53 / 53 passed** (`0 failed, 0 errors, 0 skipped`) | `Total time: 40.012 s` |
-| **Frontend Lint** | `oxlint` | **0 warnings, 0 errors** | `234ms` across `36` files (`116` rules, `18` threads) |
-| **Frontend Tests** | `vitest --run` | **8 / 8 files, 26 / 26 tests passed** | `Duration 2.95s` |
-| **Frontend Build** | `tsc -b && vite build` | **0 errors** | `47 modules transformed`, `built in 886ms`, JS bundle `423.84 kB` (`gzip: 121.31 kB`) |
+| **C++ Engine** | `ctest --output-on-failure` | **84 / 84 passed** (`0 failed`) | `Total Test time (real) = 5.83 sec` |
+| **Spring Boot Backend** | `./mvnw -B test` (vs Linux engine binary) | **57 / 57 passed** (`0 failed, 0 errors, 0 skipped`) | `Total time: 20.285 s` |
+| **Frontend Lint** | `oxlint` | **0 warnings, 0 errors** | `204ms` across `36` files (`116` rules, `18` threads) |
+| **Frontend Tests** | `vitest --run` | **8 / 8 files, 28 / 28 tests passed** | `Duration 1.82s` |
+| **Frontend Build** | `tsc -b && vite build` | **0 errors** | `47 modules transformed`, `built in 514ms`, JS bundle `424.56 kB` (`gzip: 121.67 kB`) |
 
 ---
 
@@ -231,4 +231,4 @@ Full details are maintained in [DEVIATIONS.md](DEVIATIONS.md). Key verified boun
 3. **Repair & ATM Bounds:** `repair_coin` searches single integer additions $d \in [2, \min(c_{n-1}+c_n, 250)]$. `atm_audit` Monte Carlo simulates `1..8` uniform random draws from the configured amount grid.
 4. **Currency Dataset Verification:** All 7 records in [data/currencies.json](../data/currencies.json) were audited on `2026-11-30` against primary central-bank, mint, and archival/literature references (`source_name`, `reference_url`, `verification_date`, `exclusions`, `"needs_verification": false`).
 5. **Windows Smart App Control & Digest Semantics:** Unsigned freshly built C++/Node native binaries are blocked on Smart App Control Windows hosts; Docker Linux containers provide the canonical build/test runtime. `integrity_hash` and `result_digest` are unkeyed SHA-256 canonical JSON integrity digests, not asymmetric digital signatures.
-6. **CI & Deferred Stretch Items:** [ci.yml](../.github/workflows/ci.yml) mirrors `scripts/test-linux.sh` locally but has not yet executed on remote GitHub Actions runners; custom heuristic DSL and additional TSP/WIS families remain deferred.
+6. **CI & Deferred Stretch Items:** [ci.yml](../.github/workflows/ci.yml) was updated to invoke runner-installed `mvn -B test` after remote run `46572822926` failed downloading `apache-maven-3.9.9-bin.zip` via `./mvnw`, and awaits a fresh remote GitHub Actions run after push; custom heuristic DSL and additional TSP/WIS families remain deferred.

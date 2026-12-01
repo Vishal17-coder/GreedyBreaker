@@ -152,7 +152,7 @@ flowchart LR
 
 | Feature / Capability | Status | Verification Evidence |
 | :--- | :--- | :--- |
-| **7 Greedy Problem Families & Independent Exact Oracles** | Verified | `engine/src/problems/*.cpp`, `ctest` `82/82` (`3,500–5,000` randomized brute-force cross-checks per family) |
+| **7 Greedy Problem Families & Independent Exact Oracles** | Verified | `engine/src/problems/*.cpp`, `ctest` `84/84` (`3,500–5,000` randomized brute-force cross-checks per family) |
 | **Honest Coverage (`EXHAUSTIVE` / `PARTIAL` / `SAMPLED`)** | Verified | `search_engine.cpp`, `ExperimentEndToEndIntegrationTest`, `ExperimentServiceIntegrityTest` |
 | **Delta Minimization, Replay Forensics & SHA-256 Audit** | Verified | `minimizer.cpp`, `forensics.cpp`, `sha256.cpp`, `ReproducibilityServiceTest`, `ExperimentServiceIntegrityTest` |
 | **Throughput Parity (`pre-P0.1` vs `HEAD`)** | Verified | [`docs/PROGRESS.md`](docs/PROGRESS.md) (`knapsack_01`: `90,284` vs `89,170` inst/s; `coin_change`: `186,409` vs `150,478` inst/s) |
@@ -163,7 +163,7 @@ flowchart LR
 | **Ratio Hunter, Knapsack `1/2`-Approx & Upgraded Complexity Lab** | Verified | [`labs.cpp`](engine/src/labs/labs.cpp) (configurable warm-up, repetitions, Median/IQR, SplitMix64, env metadata), [`test_labs.cpp`](engine/tests/unit/test_labs.cpp), `LabControllerTest`, `labs.test.tsx` |
 | **Witness Exporters (`JSON`/`LaTeX`/`GoogleTest`) & Failure Atlas** | Verified | [`counterexampleExport.ts`](frontend/src/utils/counterexampleExport.ts), [`FailureAtlasPage.tsx`](frontend/src/pages/FailureAtlasPage.tsx), `tier7AtlasExport.test.tsx` |
 | **Feature-Flagged AI Explainer (`advait2811` / Hardened)** | Verified (Off Default) | [`ChatController.java`](backend/src/main/java/com/greedybreaker/chat/ChatController.java), `ChatService`, `ChatFeatureFlagTest`, `ChatEnabledMockE2ETest`, `explanationPanel.test.tsx` |
-| **GitHub Actions CI Workflow (`.github/workflows/ci.yml`)** | Authored (Local Only) | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) mirrors `scripts/test-linux.sh`; awaiting remote push to GitHub runners |
+| **GitHub Actions CI Workflow (`.github/workflows/ci.yml`)** | Updated (Awaiting Fresh CI Run) | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) updated to use runner-installed `mvn -B test` after `mvnw` fetch failure on run `46572822926`; awaits fresh remote run on push |
 | **Stretch Scope (Whitelist DSL / Weighted Interval & TSP)** | Not Implemented | Deliberately omitted cleanly — documented in [`docs/DEVIATIONS.md`](docs/DEVIATIONS.md) |
 
 ---
@@ -184,9 +184,9 @@ Full technical boundaries are catalogued in [`docs/DEVIATIONS.md`](docs/DEVIATIO
 
 | Layer | Runner (`scripts/test-linux.ps1` / `.sh`) | Verified Result | Details |
 | :--- | :--- | :--- | :--- |
-| **C++20 Engine** | `ctest --output-on-failure` | **82 / 82 passing** | Includes `3,500–5,000` randomized brute-force checks per family, `20,000` Kozen-Zaks checks, Matroid witnesses, verified currency audit, repair/ATM MC, `1/2`-approx & Complexity Lab tests (`10.29 s`) |
-| **Spring Boot Backend** | `./mvnw -B test` | **53 / 53 passing** | `0` failures/errors/skipped across all `/api/v1` endpoints, live engine runs on all 7 families, certifiers, currencies, ATM, labs, SHA-256 tamper rejection, health, & AI flags (`40.012 s`) |
-| **React Frontend** | `oxlint` · `vitest --run` · `tsc -b && vite build` | **0 lint / 26 / 26 tests** | `8` Vitest files green (`2.95 s`), `0` warnings/`0` errors across `36` files (`234 ms`), clean Vite bundle (`886 ms`) |
+| **C++20 Engine** | `ctest --output-on-failure` | **84 / 84 passing** | Includes `3,500–5,000` randomized brute-force checks per family, `20,000` Kozen-Zaks checks, Matroid witnesses, verified currency audit, repair/ATM MC, `1/2`-approx, Complexity Lab, & security/math hardening tests (`5.83 s`) |
+| **Spring Boot Backend** | `./mvnw -B test` | **57 / 57 passing** | `0` failures, `0` errors, `0` skipped across `/api/v1` endpoints, live engine runs on all 7 families, certifiers, currencies, ATM, labs, SHA-256 tamper rejection, subprocess/input hardening, health, & AI flags (`20.285 s`) |
+| **React Frontend** | `oxlint` · `vitest --run` · `tsc -b && vite build` | **0 lint / 28 / 28 tests** | `8` Vitest files green (`1.82 s`), `0` warnings/`0` errors across `36` files (`204 ms`), clean Vite bundle (`514 ms`) |
 
 - **Algorithmic Theory & Epistemic Reference:** [`docs/THEORY.md`](docs/THEORY.md)
 - **Verified Paper & Benchmark Facts:** [`docs/PAPER_FACTS.md`](docs/PAPER_FACTS.md)

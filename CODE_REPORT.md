@@ -20,7 +20,7 @@
   - `start.sh` & `stop.sh`: Single-command Docker stack startup (`--no-build`, `--open`, `--help`, healthcheck polling `/api/v1/health`) and shutdown (`--purge`, `--yes` for optional volume removal).
   - `Dockerfile`: Multi-stage production container (Stage 1: static `gcc:14` C++20 engine `-DBUILD_TESTING=OFF`; Stage 2: `node:22-bookworm-slim` frontend -> `static/`; Stage 3: `maven:3.9` jar; Stage 4: `eclipse-temurin:21-jre` running as `uid=1001 greedybreaker`, packaging `data/` into `/app/reference-data`).
   - `docker-compose.yml`: Single-command orchestration on port `8080`, `GREEDYBREAKER_ENGINE_PATH=/app/bin/greedybreaker_cli`, H2 persistent named volume `greedybreaker_db:/app/data`.
-  - `.github/workflows/ci.yml`: 3-job GitHub Actions CI definition (`engine`, `backend`, `frontend`, chat disabled) — authored locally matching `scripts/test-linux.sh`, not yet executed on GitHub Actions.
+  - `.github/workflows/ci.yml`: 3-job GitHub Actions CI definition (`engine`, `backend`, `frontend`, chat disabled) — updated to invoke runner-installed `mvn -B test` after `mvnw` wrapper download failure on run `46572822926`; awaits fresh remote run on push.
   - `scripts/Dockerfile.engine-dev`, `scripts/test-linux.sh`, `scripts/test-linux.ps1`: Isolated Linux verification runners avoiding Windows Smart App Control blocks on unsigned `.exe`/`.node`.
   - `data/currencies.json`: 7 curated coin/note presets (`USD`, `EUR`, `INR`, `GBP`, `JPY`, `GBP_PRE_1971`, `SYNTH_134`), all verified `2026-11-30` (`"needs_verification": false`) with primary `source_name`, `reference_url`, `verification_date`, and `exclusions`.
   - `docs/`: `THEORY.md`, `PAPER_FACTS.md`, `DEVIATIONS.md`, `VIVA_GUIDE.md`, `PROGRESS.md`, `V2_CORE_VALIDATION_REPORT.md`, `screenshots/` (5 live-captured PNGs), plus `archive/prototype-phase1-3/`.
@@ -31,7 +31,7 @@
   - `minimization/`, `forensics/`: `minimizer.hpp/.cpp`, `forensics.hpp/.cpp`.
   - `certifiers/`, `labs/`: `certifiers.hpp`, `coin_certifier.cpp`, `matroid_certifier.cpp`, `atm_simulator.cpp`, `labs.hpp`, `labs.cpp`.
   - `cli/`: `command_router.hpp/.cpp`, `main.cpp`.
-  - `tests/unit/`: `test_verification_result`, `test_serialization`, `test_coin_change`, `test_knapsack_01`, `test_fractional_knapsack`, `test_activity_selection`, `test_huffman_coding`, `test_set_cover`, `test_bin_packing`, `test_search_engine`, `test_minimization`, `test_forensics`, `test_certifiers`, `test_atm_currency`, `test_labs` (82 total GoogleTests).
+  - `tests/unit/`: `test_verification_result`, `test_serialization`, `test_coin_change`, `test_knapsack_01`, `test_fractional_knapsack`, `test_activity_selection`, `test_huffman_coding`, `test_set_cover`, `test_bin_packing`, `test_search_engine`, `test_minimization`, `test_forensics`, `test_certifiers`, `test_atm_currency`, `test_labs` (84 total GoogleTests).
 - **Backend (`backend/src/main/java/com/greedybreaker/`):**
   - `config/`: `EngineProperties`, `ChatProperties`, `JacksonConfig`, `SpaWebConfig`.
   - `controller/`: `ExperimentController`, `ProblemController`, `CertifierController`, `AtmAndCurrencyController`, `LabController`, `HealthController`.
@@ -128,9 +128,9 @@ Six tables in H2 (PostgreSQL compatibility mode `MODE=PostgreSQL;DATABASE_TO_LOW
 
 ## 5. Known Limits, Deviations & Verification Summary
 
-- **Latest Verified Linux Suite (`scripts\test-linux.ps1`):** `82/82` engine CTest pass (`10.29 s`), `53/53` backend Maven tests pass (`40.012 s`), `oxlint` `0/0` (`36` files), `26/26` frontend Vitest pass (`8` files), `tsc -b && vite build` clean (`886 ms`).
+- **Latest Verified Linux Suite (`scripts\test-linux.ps1`):** `84/84` engine CTest pass (`5.83 s`), `57/57` backend Maven tests pass (`0` failures, `0` errors, `0` skipped, `20.285 s`), `oxlint` `0` warnings / `0` errors (`36` files, `204 ms`), `28/28` frontend Vitest pass (`8` files, `1.82 s`), `tsc -b && vite build` clean (`514 ms`).
 - **Honest Operational Ceilings (`docs/DEVIATIONS.md`):**
   - Coin Certifier bounded at `<= 50,000` (Kozen-Zaks check; Pearson $O(n^3)$ omitted).
   - Exact oracle size caps (`U <= 20` Set Cover, `N <= 16` Bin Packing, `N <= 14` Huffman, `n <= 12` Matroid); larger inputs report `APPROXIMATION` / `INCONCLUSIVE_NON_EXACT_ORACLE` or validation `400/422`.
   - `data/currencies.json` all 7 records verified on `2026-11-30` (`"needs_verification": false`) with primary central-bank/mint/archival sources and explicit exclusions.
-  - `.github/workflows/ci.yml` has not yet been executed on GitHub Actions remote runners; custom Whitelist DSL & Weighted Interval/TSP stretch items were not implemented.
+  - Updated `.github/workflows/ci.yml` (switching backend from `./mvnw` to runner-installed `mvn -B test` after wrapper download failure on run `46572822926`) awaits a fresh remote CI run after push; custom Whitelist DSL & Weighted Interval/TSP stretch items were not implemented.

@@ -48,15 +48,15 @@ jobs:
         with:
           name: greedybreaker-cli-linux
           path: engine/build-ci/bin
-      - name: Make engine executable and run Maven suite (chat disabled)
+      - name: Run Maven suite with preinstalled runner Maven (chat disabled)
         env:
           GREEDYBREAKER_ENGINE_PATH: ${{ github.workspace }}/engine/build-ci/bin/greedybreaker_cli
           GREEDYBREAKER_CHAT_ENABLED: 'false'
         run: |
           chmod +x engine/build-ci/bin/greedybreaker_cli
           cd backend
-          chmod +x mvnw
-          ./mvnw -B test
+          mvn --version
+          mvn -B test
 
   frontend:
     name: React Frontend (oxlint + Vitest + TypeScript + Vite)
